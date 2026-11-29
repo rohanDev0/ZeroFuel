@@ -152,6 +152,10 @@
     <string name="spatial_audio_atmos_subtitle">Dijeda untuk lagu ini — Dolby Atmos sudah spasial</string>
     <string name="spatial_audio_prefer_off">Pilih Audio Spasial Mati</string>
     <string name="spatial_audio_prefer_on">Pilih Audio Spasial Nyala</string>
+    <string name="reverb">Reverb</string>
+    <string name="reverb_subtitle">Menambahkan ekor ruang alami pada suara</string>
+    <string name="reverb_amount">Tingkat reverb</string>
+    <string name="reverb_amount_value">%1$d%%</string>
     <string name="animated_cover_cellular">Putar sampul animasi lewat data seluler</string>
     <string name="replay">Replay</string>
     <string name="replay_subtitle">Lagu, artis, album, dan genre teratas Anda</string>

@@ -592,6 +592,8 @@ class PlaybackService : MediaLibraryService() {
     private val spatialAudioProcessorB = SpatialAudioProcessor()
     private val equalizerProcessorA = EqualizerProcessor()
     private val equalizerProcessorB = EqualizerProcessor()
+    private val reverbProcessorA = ReverbProcessor()
+    private val reverbProcessorB = ReverbProcessor()
     private val transitionFilterA = TransitionFilterProcessor()
     private val transitionFilterB = TransitionFilterProcessor()
 
@@ -1727,6 +1729,7 @@ class PlaybackService : MediaLibraryService() {
         val exoPlayer = buildPlayer(
             spatialAudioProcessorA,
             equalizerProcessorA,
+            reverbProcessorA,
             transitionFilterA,
             loudnessA,
             ownsSession = true,
@@ -1734,6 +1737,7 @@ class PlaybackService : MediaLibraryService() {
         val sparePlayer = buildPlayer(
             spatialAudioProcessorB,
             equalizerProcessorB,
+            reverbProcessorB,
             transitionFilterB,
             loudnessB,
             ownsSession = false,
@@ -3422,11 +3426,12 @@ class PlaybackService : MediaLibraryService() {
     private fun buildPlayer(
         spatial: SpatialAudioProcessor,
         equalizer: EqualizerProcessor,
+        reverb: ReverbProcessor,
         filter: TransitionFilterProcessor,
         loudness: LoudnessProcessor,
         ownsSession: Boolean,
     ): ExoPlayer = ExoPlayer.Builder(this)
-        .setRenderersFactory(silenceSkippingRenderers(spatial, equalizer, filter, loudness))
+        .setRenderersFactory(silenceSkippingRenderers(spatial, equalizer, reverb, filter, loudness))
         .setMediaSourceFactory(requireNotNull(mediaSourceFactory))
         .setLoadControl(farBufferingLoadControl())
         .setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ ownsSession)
@@ -6738,6 +6743,7 @@ class PlaybackService : MediaLibraryService() {
     private fun silenceSkippingRenderers(
         spatial: SpatialAudioProcessor,
         equalizer: EqualizerProcessor,
+        reverb: ReverbProcessor,
         transition: TransitionFilterProcessor,
         loudness: LoudnessProcessor,
     ) = object : FfmpegFallbackRenderersFactory(this) {
@@ -6820,7 +6826,7 @@ class PlaybackService : MediaLibraryService() {
             // them for the same reason: it belongs to the listener and
             // the whole session, while the transition filter belongs to
             // one handoff and has to have the last word on it.
-            val dspChain = DspChain(spatial, equalizer, transition, loudness)
+            val dspChain = DspChain(spatial, equalizer, reverb, transition, loudness)
             val precision = PrecisionAudioSink(
                 delegate = defaultSink,
                 dspChain = dspChain,
@@ -7078,6 +7084,7 @@ class PlaybackService : MediaLibraryService() {
         val newActive = buildPlayer(
             spatialAudioProcessorA,
             equalizerProcessorA,
+            reverbProcessorA,
             transitionFilterA,
             loudnessA,
             ownsSession = true,
@@ -7085,6 +7092,7 @@ class PlaybackService : MediaLibraryService() {
         val newSpare = buildPlayer(
             spatialAudioProcessorB,
             equalizerProcessorB,
+            reverbProcessorB,
             transitionFilterB,
             loudnessB,
             ownsSession = false,
@@ -7098,6 +7106,7 @@ class PlaybackService : MediaLibraryService() {
         newActive.repeatMode = repeatMode
         newActive.shuffleModeEnabled = shuffleMode
         applyEqualizer()
+        applyReverbSettings()
         applySpatialAudioEnabled()
         if (items.isNotEmpty()) {
             newActive.setMediaItems(items, index.coerceIn(items.indices), position)
@@ -7291,6 +7300,13 @@ class PlaybackService : MediaLibraryService() {
                 .collect { applySpatialAudioEnabled() }
         }
         scope.launch {
+            combine(
+                AppSettings.reverbEnabled,
+                AppSettings.reverbAmount,
+            ) { enabled, amount -> enabled to amount }
+                .collect { state -> applyReverbSettings(state.first, state.second) }
+        }
+        scope.launch {
             AppSettings.loudnessNormalization.collect {
                 setupLoudness(player?.currentMediaItem?.mediaId)
             }
@@ -7351,6 +7367,20 @@ class PlaybackService : MediaLibraryService() {
         val balance = AppSettings.equalizerBalance.value
         equalizerProcessorA.setTuning(enabled, curve, balance)
         equalizerProcessorB.setTuning(enabled, curve, balance)
+    }
+
+    /**
+     * Both players get the same reverb state for the same reason
+     * [applyEqualizer] tunes both: the idle player is where the next
+     * transition starts, and a blend whose halves echoed differently would
+     * sweep the tail in halfway through the crossfade.
+     */
+    private fun applyReverbSettings(
+        enabled: Boolean = AppSettings.reverbEnabled.value,
+        amount: Int = AppSettings.reverbAmount.value,
+    ) {
+        reverbProcessorA.setTuning(enabled, amount)
+        reverbProcessorB.setTuning(enabled, amount)
     }
 
     /**

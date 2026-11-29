@@ -216,6 +216,10 @@
     <string name="spatial_audio_atmos_subtitle">Paused for this track — Dolby Atmos is already spatial</string>
     <string name="spatial_audio_prefer_off">Prefer Spatial Audio Off</string>
     <string name="spatial_audio_prefer_on">Prefer Spatial Audio On</string>
+    <string name="reverb">Reverb</string>
+    <string name="reverb_subtitle">Adds a natural room tail to the sound</string>
+    <string name="reverb_amount">Reverb amount</string>
+    <string name="reverb_amount_value">%1$d%%</string>
     <string name="animated_cover_cellular">Play animated cover over cellular</string>
     <string name="replay">Replay</string>
     <string name="replay_subtitle">Your top songs, artists, albums and genres</string>
