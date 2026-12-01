@@ -361,7 +361,7 @@
     <string name="search_tab_separate_subtitle">켜면 검색이 탭 바 옆의 별도 원형 버튼이 돼요. 끄면 iOS처럼 바 안의 네 번째 탭이 돼요</string>
     <string name="show_listen_together_button_subtitle">끄면 플레이어의 가사와 대기열 사이에 오디오 출력 버튼만 표시돼요</string>
     <string name="app_icon">앱 아이콘</string>
-    <string name="app_icon_default">기본</string>
+    <string name="app_icon_ice_cool">아이스 쿨</string>
     <string name="theme">테마</string>
     <string name="font">글꼴</string>
     <string name="font_default">기본</string>
