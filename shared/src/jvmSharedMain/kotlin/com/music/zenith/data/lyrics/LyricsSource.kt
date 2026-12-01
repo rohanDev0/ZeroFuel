@@ -32,10 +32,10 @@ enum class LyricsSource(
     // that catalogue is the one with the voices in it. [BINI_LYRICS] goes
     // first of the three: it is the only one that will answer to a recording
     // rather than to a name, and it is where the ISRC the others use comes
-    // from. [LYRICS_PLUS] has the finest timing of the lot and the least
-    // reliable hosting — behind them rather than in front, so a track does not
-    // wait on a mirror that is down to be told what three other hosts already
-    // had.
+    // from. [LYRICS_PLUS] (YouLyPlus) has the finest timing of the lot and the
+    // least reliable hosting — behind them rather than in front, so a track
+    // does not wait on a mirror that is down to be told what three other hosts
+    // already had.
     //
     // [LRC_RED] is ahead of all of them: it is where [BINI_LYRICS] gets its
     // documents now, so asking it directly is the same Apple timing without
@@ -70,14 +70,9 @@ enum class LyricsSource(
         detail = "Spotify lyrics with PaxSenix fallback; API key required",
         wordSynced = false,
     ),
-    PAXSENIX_MUSIXMATCH(
-        label = "PaxSenix: Musixmatch",
-        detail = "Musixmatch timings with PaxSenix fallback; API key required",
-        wordSynced = true,
-    ),
     LYRICS_PLUS(
-        label = "LyricsPlus",
-        detail = "Syllable by syllable, on community mirrors",
+        label = "YouLyPlus",
+        detail = "Syllable by syllable, on the YouLyPlus mirror network",
         wordSynced = true,
     ),
     SIMP_MUSIC(
@@ -90,16 +85,6 @@ enum class LyricsSource(
         label = "Unison",
         detail = "Contributed by listeners, so it has what nobody licensed",
         wordSynced = true,
-    ),
-    YOUTUBE_TRANSCRIPT(
-        label = "YouTube captions",
-        detail = "Timed captions matched to the exact playing video",
-        wordSynced = false,
-    ),
-    YOUTUBE_MUSIC(
-        label = "YouTube Music",
-        detail = "Plain lyrics from the playing video's Lyrics tab",
-        wordSynced = false,
     ),
     MEGALOBIZ(
         label = "Megalobiz",
@@ -115,11 +100,6 @@ enum class LyricsSource(
     LRCLIB(
         label = "LRCLIB",
         detail = "Whole lines only, and always up",
-        wordSynced = false,
-    ),
-    MUSIXMATCH(
-        label = "Musixmatch",
-        detail = "Whole lines, from the biggest lyrics database there is",
         wordSynced = false,
     ),
     GENIUS(

@@ -666,6 +666,14 @@ object AppSettings {
     val spatialAudioByTrack = MutableStateFlow<Map<String, Boolean>>(emptyMap())
 
     /**
+     * Schroeder reverb inside the app's DSP chain. Like the equaliser it is
+     * global, not per track; the amount is a percentage (0 dry, 100 normal
+     * wet, 200 extra wet) and only matters while the switch is on.
+     */
+    val reverbEnabled = MutableStateFlow(false)
+    val reverbAmount = MutableStateFlow(100)
+
+    /**
      * The app's own equaliser, master switch.
      *
      * Separate from the system equaliser row beside it, which is still there and
@@ -1377,6 +1385,8 @@ object AppSettings {
             .putString(KEY_OUTPUT_PCM_MODE, if (floatOk) "FLOAT_32" else "PCM_16")
             .putBoolean(KEY_DIRECT_SOURCE_STREAM, false)
             .putBoolean(KEY_SPATIAL_AUDIO, false)
+            .putBoolean(KEY_REVERB_ENABLED, false)
+            .putInt(KEY_REVERB_AMOUNT, 100)
             .putString(KEY_QUALITY_CELLULAR, "HIGH")
             .putBoolean(KEY_WIFI_ONLY_DOWNLOADS, false)
             .putBoolean(KEY_EXPORT_DOWNLOADS, true)
@@ -1395,15 +1405,15 @@ object AppSettings {
             .putLong(KEY_CANVAS_CACHE_LIMIT, if (roomy) 1024L * 1024 * 1024 else DEFAULT_CANVAS_CACHE_LIMIT_BYTES)
             .putString(
                 KEY_LYRICS_SOURCE_ORDER,
-                "BETTER_LYRICS,BETTER_LYRICS_PORTATO,LRC_RED,BINI_LYRICS,PAXSENIX,PAXSENIX_SPOTIFY,PAXSENIX_MUSIXMATCH,LYRICS_PLUS,UNISON,YOUTUBE_TRANSCRIPT,YOUTUBE_MUSIC,KUGOU,LRCLIB,MUSIXMATCH,GENIUS",
+                "BETTER_LYRICS,BETTER_LYRICS_PORTATO,LRC_RED,BINI_LYRICS,PAXSENIX,PAXSENIX_SPOTIFY,LYRICS_PLUS,UNISON,KUGOU,LRCLIB,GENIUS",
             )
             .putString(
                 KEY_LYRICS_SOURCES,
-                "LRC_RED,BINI_LYRICS,BETTER_LYRICS,PAXSENIX,PAXSENIX_SPOTIFY,PAXSENIX_MUSIXMATCH,LYRICS_PLUS,UNISON,YOUTUBE_TRANSCRIPT,YOUTUBE_MUSIC,KUGOU,LRCLIB,MUSIXMATCH,GENIUS,BETTER_LYRICS_PORTATO",
+                "LRC_RED,BINI_LYRICS,BETTER_LYRICS,PAXSENIX,PAXSENIX_SPOTIFY,LYRICS_PLUS,UNISON,KUGOU,LRCLIB,GENIUS,BETTER_LYRICS_PORTATO",
             )
             .putString(
                 KEY_LYRICS_SOURCES_SEEN,
-                "LRC_RED,BINI_LYRICS,BETTER_LYRICS,BETTER_LYRICS_PORTATO,PAXSENIX,PAXSENIX_SPOTIFY,PAXSENIX_MUSIXMATCH,LYRICS_PLUS,UNISON,YOUTUBE_TRANSCRIPT,YOUTUBE_MUSIC,KUGOU,LRCLIB,MUSIXMATCH,GENIUS",
+                "LRC_RED,BINI_LYRICS,BETTER_LYRICS,BETTER_LYRICS_PORTATO,PAXSENIX,PAXSENIX_SPOTIFY,LYRICS_PLUS,UNISON,KUGOU,LRCLIB,GENIUS",
             )
             .putString(KEY_TRANSLATION_LANGUAGE, language)
             .putString(KEY_THEME, "DARK")
@@ -1462,6 +1472,8 @@ object AppSettings {
         directSourceStream.value = prefs.getBoolean(KEY_DIRECT_SOURCE_STREAM, false)
         spatialAudio.value = prefs.getBoolean(KEY_SPATIAL_AUDIO, false)
         spatialAudioByTrack.value = readSpatialAudioByTrack()
+        reverbEnabled.value = prefs.getBoolean(KEY_REVERB_ENABLED, false)
+        reverbAmount.value = prefs.getInt(KEY_REVERB_AMOUNT, 100).coerceIn(0, 200)
         equalizerEnabled.value = prefs.getBoolean(KEY_EQ_ENABLED, false)
         equalizerMode.value = runCatching {
             EqualizerMode.valueOf(prefs.getString(KEY_EQ_MODE, null) ?: EqualizerMode.DYNAMIC.name)
@@ -1857,6 +1869,17 @@ object AppSettings {
     fun setSpatialAudio(value: Boolean) {
         spatialAudio.value = value
         prefs.edit().putBoolean(KEY_SPATIAL_AUDIO, value).apply()
+    }
+
+    fun setReverbEnabled(value: Boolean) {
+        reverbEnabled.value = value
+        prefs.edit().putBoolean(KEY_REVERB_ENABLED, value).apply()
+    }
+
+    fun setReverbAmount(value: Int) {
+        val amount = value.coerceIn(0, 200)
+        reverbAmount.value = amount
+        prefs.edit().putInt(KEY_REVERB_AMOUNT, amount).apply()
     }
 
     /** Spatial audio for [trackId]: its own saved choice, else the global switch. */
@@ -2387,7 +2410,6 @@ object AppSettings {
         LyricsSource.SIMP_MUSIC,
         LyricsSource.KUGOU,
         LyricsSource.LRCLIB,
-        LyricsSource.MUSIXMATCH,
         LyricsSource.GENIUS,
     )
 
@@ -3106,6 +3128,8 @@ object AppSettings {
     private const val KEY_DIRECT_SOURCE_STREAM = "direct_source_stream"
     private const val KEY_SPATIAL_AUDIO = "spatial_audio"
     private const val KEY_SPATIAL_AUDIO_BY_TRACK = "spatial_audio_by_track"
+    private const val KEY_REVERB_ENABLED = "reverb_enabled"
+    private const val KEY_REVERB_AMOUNT = "reverb_amount"
     private const val MAX_SPATIAL_TRACKS = 5000
     private const val KEY_EQ_ENABLED = "equalizer_enabled"
     private const val KEY_EQ_MODE = "equalizer_mode"

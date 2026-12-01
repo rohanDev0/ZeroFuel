@@ -11,11 +11,13 @@ import android.content.pm.PackageManager
  * The glass icons are adaptive icons whose foreground already holds the finished
  * icon in its own shape (Apple squircle, Samsung squircle or Pixel circle), so
  * [previewRes] — that foreground — shows the variant as designed rather than
- * through the device's launcher mask. The first two keep yesterday's alias
- * names so a choice made before the update stays enabled.
+ * through the device's launcher mask. ZeroFuel keeps the original
+ * `LauncherDefault` alias so existing installs move to the new artwork; Ice Cool
+ * lives on a fresh alias and Dawn keeps its own.
  */
 enum class AppIcon(val alias: String, val iconRes: Int, val labelRes: Int, val previewRes: Int? = null) {
-    IceCool("LauncherDefault", R.mipmap.ic_launcher, R.string.app_icon_default),
+    ZeroFuel("LauncherDefault", R.mipmap.ic_launcher_zerofuel, R.string.app_name),
+    IceCool("LauncherIceCool", R.mipmap.ic_launcher, R.string.app_icon_ice_cool),
     SunsetDawn("LauncherGlassLight", R.mipmap.ic_liquid_glass, R.string.app_icon_liquid_glass);
 
     private fun component(context: Context) =
@@ -24,8 +26,8 @@ enum class AppIcon(val alias: String, val iconRes: Int, val labelRes: Int, val p
     companion object {
         /**
          * Icons that were removed leave no alias to enable. If one of them was
-         * the pick and Ice Cool had been switched off, no launcher entry would be
-         * left on the home screen: bring Ice Cool back.
+         * the pick and ZeroFuel had been switched off, no launcher entry would be
+         * left on the home screen: bring ZeroFuel back.
          */
         fun repairLauncher(context: Context) {
             val pm = context.packageManager
@@ -33,12 +35,12 @@ enum class AppIcon(val alias: String, val iconRes: Int, val labelRes: Int, val p
                 pm.getComponentEnabledSetting(it.component(context)) ==
                     PackageManager.COMPONENT_ENABLED_STATE_ENABLED
             }
-            val defaultOff = pm.getComponentEnabledSetting(IceCool.component(context)) in setOf(
+            val defaultOff = pm.getComponentEnabledSetting(ZeroFuel.component(context)) in setOf(
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED,
             )
-            if (!anyEnabled && defaultOff) apply(context, IceCool)
+            if (!anyEnabled && defaultOff) apply(context, ZeroFuel)
         }
 
         fun current(context: Context): AppIcon {
@@ -46,7 +48,7 @@ enum class AppIcon(val alias: String, val iconRes: Int, val labelRes: Int, val p
             return entries.firstOrNull {
                 pm.getComponentEnabledSetting(it.component(context)) ==
                     PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            } ?: IceCool
+            } ?: ZeroFuel
         }
 
         /** Enables [icon] before disabling the rest so there is never a moment with no launcher entry. */

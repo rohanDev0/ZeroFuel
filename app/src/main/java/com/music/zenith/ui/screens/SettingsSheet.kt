@@ -264,6 +264,8 @@ fun SettingsScreen(
     // which caches the codec-list walk for the life of the process.
     val dolbyAtmosSupported = DeviceCodecs.playsDolbyAtmos
     val spatialAudio by AppSettings.spatialAudio.collectAsStateWithLifecycle()
+    val reverbEnabled by AppSettings.reverbEnabled.collectAsStateWithLifecycle()
+    val reverbAmount by AppSettings.reverbAmount.collectAsStateWithLifecycle()
     val nerdStats by AppSettings.showNerdStats.collectAsStateWithLifecycle()
     val listenTogetherButton by AppSettings.showListenTogetherButton.collectAsStateWithLifecycle()
     val listenTogetherTab by AppSettings.showListenTogetherTab.collectAsStateWithLifecycle()
@@ -1380,7 +1382,7 @@ fun SettingsScreen(
             val syncedLyricsTitle = stringResource(R.string.synced_lyrics)
             // Same reasoning as Animated cover art above: the lyrics source and
             // translation rows are only here while this is on.
-            row(syncedLyricsTitle, "lyrics", "translation", "lrclib", "musixmatch") {
+            row(syncedLyricsTitle, "lyrics", "translation", "lrclib", "youlyplus") {
                 SettingsRow(
                     icon = SfIcons.Notes,
                     title = syncedLyricsTitle,
@@ -1463,7 +1465,7 @@ fun SettingsScreen(
                     }
                 }
                 val lyricsSourcesTitle = stringResource(R.string.lyrics_sources)
-                row(lyricsSourcesTitle, "lyrics", "lrclib", "musixmatch") {
+                row(lyricsSourcesTitle, "lyrics", "lrclib", "youlyplus") {
                     SettingsRow(
                         icon = SfIcons.Language,
                         title = lyricsSourcesTitle,
@@ -1986,6 +1988,34 @@ fun SettingsScreen(
                     onClick = { AppSettings.setSmartVersionAlignment(!smartVersionAlignment) },
                 )
             }
+            val reverbTitle = stringResource(R.string.reverb)
+            row(reverbTitle, "reverb", "room", "echo", "space") {
+                BypassedByBitPerfect(bitPerfectReady) {
+                    SettingsRow(
+                        icon = SfIcons.Waves,
+                        title = reverbTitle,
+                        subtitle = stringResource(R.string.reverb_subtitle),
+                        trailing = {
+                            IosSwitch(
+                                checked = reverbEnabled,
+                                onCheckedChange = AppSettings::setReverbEnabled,
+                            )
+                        },
+                        onClick = { AppSettings.setReverbEnabled(!reverbEnabled) },
+                    )
+                    if (reverbEnabled) {
+                        SliderRow(
+                            icon = SfIcons.Waves,
+                            title = stringResource(R.string.reverb_amount),
+                            value = stringResource(R.string.reverb_amount_value, reverbAmount),
+                            sliderValue = reverbAmount.toFloat(),
+                            onSliderValue = { AppSettings.setReverbAmount(it.roundToInt()) },
+                            valueRange = 0f..200f,
+                            steps = 19,
+                        )
+                    }
+                }
+            }
             val showNerdStatsTitle = stringResource(R.string.show_nerd_stats)
             row(showNerdStatsTitle, "debug", "bitrate", "codec") {
                 SettingsRow(
@@ -2128,7 +2158,7 @@ fun SettingsScreen(
                     )
                 }
                 Text(
-                    text = "Transformed by Rohn & castle",
+                    text = "Transformed by Rohn & Castle",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 1.dp),
