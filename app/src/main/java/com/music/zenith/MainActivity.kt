@@ -1088,6 +1088,7 @@ private fun ZeroFuelApp(
     val searchSource by viewModel.searchSource.collectAsStateWithLifecycle()
     val libraryResults by viewModel.libraryResults.collectAsStateWithLifecycle()
     val addonResults by viewModel.addonResults.collectAsStateWithLifecycle()
+    val spotifyResults by viewModel.spotifyResults.collectAsStateWithLifecycle()
     // Collected rather than read once, so addon rows in search re-dim the
     // moment the quality setting, the connection or the watch's cap moves.
     val addonCeiling = AppSettings.ceilingFor(
@@ -4041,6 +4042,7 @@ private fun ZeroFuelApp(
                                 sourceSwitcher = {
                                     SegmentedControl(
                                         options = listOf(
+                                            stringResource(R.string.search_source_spotify),
                                             stringResource(R.string.search_source_youtube),
                                             stringResource(R.string.library),
                                             stringResource(R.string.search_source_addons),
@@ -4057,6 +4059,44 @@ private fun ZeroFuelApp(
                                 libraryResults = libraryResults,
                                 searchingAddons = searchSource == SearchSource.ADDONS,
                                 addonResults = addonResults,
+                                searchingSpotify = searchSource == SearchSource.SPOTIFY,
+                                spotifyResults = spotifyResults,
+                                onSpotifyTrackClick = { track ->
+                                    scope.launch {
+                                        val q = listOf(track.title, track.artist).filter { it.isNotBlank() }.joinToString(" ").trim()
+                                        val yt = runCatching { com.music.zenith.data.YtMusicRepository.search(q, com.music.zenith.data.model.SearchFilter.SONGS) }.getOrNull().orEmpty()
+                                        val song = yt.firstNotNullOfOrNull { r ->
+                                            when (r) {
+                                                is com.music.zenith.data.model.SearchResult.TopTrack -> r.song
+                                                is com.music.zenith.data.model.SearchResult.Track -> r.song
+                                                else -> null
+                                            }
+                                        } ?: runCatching { com.music.zenith.data.YtMusicRepository.search(q, null) }.getOrNull().orEmpty().firstNotNullOfOrNull { r ->
+                                            when (r) {
+                                                is com.music.zenith.data.model.SearchResult.TopTrack -> r.song
+                                                is com.music.zenith.data.model.SearchResult.Track -> r.song
+                                                else -> null
+                                            }
+                                        }
+                                        if (song != null) {
+                                            playFrom(
+                                                listOf(song),
+                                                0,
+                                                QueueSource(track.title, com.music.zenith.data.model.PlaybackSourceType.SEARCH, "spotify:${track.id}"),
+                                            )
+                                        } else {
+                                            android.widget.Toast.makeText(context, context.getString(R.string.nothing_found), android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                },
+                                onSpotifyItemClick = { url, title ->
+                                    val id = url.substringAfterLast('/').substringBefore('?')
+                                    when {
+                                        url.contains("/playlist/") && id.isNotBlank() ->
+                                            navigator.push(AppRoute.Detail(SPOTIFY_PAGE_PREFIX + id, title, null, BrowseType.PLAYLIST))
+                                        else -> runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                                    }
+                                },
                                 isBlocked = { song ->
                                     val configId = SourceRegistry.parseTrackKey(song.videoId)?.first
                                     !SourceRegistry.permitsForPlayback(configId, addonCeiling)

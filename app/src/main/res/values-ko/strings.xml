@@ -28,7 +28,10 @@
     <string name="downloads">다운로드</string>
     <string name="downloaded_songs">다운로드한 곡</string>
     <string name="local_music">로컬 음악</string>
+    <string name="search_source_spotify">Spotf</string>
     <string name="search_source_addons">애드온</string>
+    <string name="search_spotify_hint">Spotify에서 노래, 앨범, 아티스트, 재생목록 검색</string>
+    <string name="spotify_sign_in_required">검색하려면 설정에서 Spotify를 연결하세요</string>
     <string name="search_addons_none">활성화된 애드온이 없어요. 설정 → 소스에서 추가하세요.</string>
     <string name="addon_blocked_title">이 곡을 재생할 수 없어요</string>
     <string name="addon_blocked_quality">%1$s의 오디오 음질이 %2$s(으)로 설정되어 있어요. %3$s의 곡은 무손실로만 재생돼요. 이 곡을 재생하려면 설정 → 오디오 음질에서 변경하세요.</string>

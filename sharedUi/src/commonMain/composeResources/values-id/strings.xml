@@ -210,6 +210,9 @@
     <string name="watch_output_subtitle">Putar lewat speaker atau headphone jam tangan Anda</string>
     <string name="previously_played">Pernah diputar</string>
     <string name="search_addons_hint">Cari di addon Anda</string>
+    <string name="search_source_spotify">Spotf</string>
+    <string name="search_spotify_hint">Cari lagu, album, artis, playlist di Spotify</string>
+    <string name="spotify_sign_in_required">Hubungkan Spotify di Pengaturan untuk mencari</string>
     <string name="search_addons_empty">Cari di semua addon yang aktif sekaligus. Lagu diputar langsung dari addon.</string>
     <string name="search_addons_no_results">Tidak ada addon yang memiliki “%1$s”.</string>
     <string name="sign_in_with_google">Masuk dengan Google</string>

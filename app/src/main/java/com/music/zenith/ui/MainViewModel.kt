@@ -116,8 +116,8 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
-/** What the Search tab searches: YouTube Music, or the Local Music folder on this device. */
-enum class SearchSource { YOUTUBE, LIBRARY, ADDONS }
+/** What the Search tab searches: Spotify, YouTube Music, local Library, or Addons. */
+enum class SearchSource { SPOTIFY, YOUTUBE, LIBRARY, ADDONS }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -232,7 +232,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val typeaheadResults: StateFlow<List<SearchResult>> = _typeaheadResults.asStateFlow()
 
     /** Where the Search tab looks — see [setSearchSource]. */
-    private val _searchSource = MutableStateFlow(SearchSource.YOUTUBE)
+    private val _searchSource = MutableStateFlow(SearchSource.SPOTIFY)
     val searchSource: StateFlow<SearchSource> = _searchSource.asStateFlow()
 
     /**
@@ -244,6 +244,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _addonResults = MutableStateFlow<UiState<List<Song>>?>(null)
     val addonResults: StateFlow<UiState<List<Song>>?> = _addonResults.asStateFlow()
     private var addonSearchJob: Job? = null
+
+    private val _spotifyResults = MutableStateFlow<UiState<com.music.zenith.data.spotify.SpotifySearchResults>?>(null)
+    val spotifyResults: StateFlow<UiState<com.music.zenith.data.spotify.SpotifySearchResults>?> = _spotifyResults.asStateFlow()
+    private var spotifySearchJob: Job? = null
 
     /** The words typed into the Addons search before, newest first. */
     val addonSearchHistory: StateFlow<List<String>> = SearchHistory.addonRecent
@@ -2456,25 +2460,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onQueryChange(newValue: String) {
         _query.value = newValue
         if (newValue.isBlank()) {
+            searchJob?.cancel()
             searchSubmitted = false
             _suggestions.value = emptyList()
             _typeaheadResults.value = emptyList()
             _results.value = null
+            _searchLoadingMore.value = false
+            searchSession = null
             addonSearchJob?.cancel()
             _addonResults.value = null
-            // The list is about to switch from search results to recent
-            // searches (or the empty state) — without this it can keep
-            // whatever scroll offset the results list was left at, landing
-            // the new, much shorter list somewhere other than the top.
+            spotifySearchJob?.cancel()
+            _spotifyResults.value = null
             _searchScrollReset.value += 1
             return
         }
         // Reset the submission gate so typeahead pipelines fire again.
         searchSubmitted = false
-        // The Library source answers from the device on every keystroke (see
-        // [libraryResults]); YouTube's completions have nothing to add to it.
+        // Library/Addons/Spotify don't use YouTube typeahead suggestions.
         if (_searchSource.value != SearchSource.YOUTUBE) return
-        // While typing, surface text completions — the pipeline already feeds
+        // While typing, surface text completions - the pipeline already feeds
         // them through [suggestRequests] and publishes results via typeahead.
         suggestRequests.tryEmit(newValue)
     }
@@ -2489,11 +2493,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         searchSubmitted = true
         _suggestions.value = emptyList()
         _typeaheadResults.value = emptyList()
-        if (_searchSource.value == SearchSource.ADDONS) {
-            runAddonSearch(q)
-            return
+        when (_searchSource.value) {
+            SearchSource.ADDONS -> {
+                runAddonSearch(q)
+                return
+            }
+            SearchSource.SPOTIFY -> {
+                runSpotifySearch()
+                return
+            }
+            SearchSource.YOUTUBE -> runSearch(anonymous = false)
+            SearchSource.LIBRARY -> Unit
         }
-        runSearch(anonymous = false)
     }
 
     /**
@@ -2501,6 +2512,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * only costs its own rows; the list is the rest of them, round-robin so
      * no single catalogue buries the others.
      */
+    /** Search Spotify (tracks/albums/artists/playlists) using existing Spotify session auth. */
+    private fun runSpotifySearch() {
+        val q = _query.value.trim()
+        if (q.isEmpty()) { _spotifyResults.value = null; return }
+        spotifySearchJob?.cancel()
+        _spotifyResults.value = UiState.Loading
+        spotifySearchJob = viewModelScope.launch {
+            runCatching { com.music.zenith.data.spotify.SpotifySearch.search(q) }.fold(
+                onSuccess = { res ->
+                    if (_searchSource.value == SearchSource.SPOTIFY && _query.value.trim() == q) {
+                        _spotifyResults.value = if (res.isEmpty()) UiState.Error(text(R.string.nothing_found)) else UiState.Success(res)
+                    }
+                },
+                onFailure = { err ->
+                    if (_searchSource.value == SearchSource.SPOTIFY && _query.value.trim() == q) {
+                        val msg = err.message.orEmpty()
+                        _spotifyResults.value = UiState.Error(
+                            if (msg.contains("sign-in", true) || msg.contains("expired", true)) text(R.string.spotify_sign_in_required)
+                            else err.friendly()
+                        )
+                    }
+                },
+            )
+        }
+    }
+
     private fun runAddonSearch(q: String) {
         SearchHistory.recordAddonQuery(q)
         addonSearchJob?.cancel()
@@ -2545,10 +2582,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _suggestions.value = emptyList()
         _typeaheadResults.value = emptyList()
         _searchScrollReset.value += 1
+        addonSearchJob?.cancel()
+        _addonResults.value = null
+        spotifySearchJob?.cancel()
+        _spotifyResults.value = null
         when (source) {
             SearchSource.LIBRARY -> loadLibrarySongs()
-            SearchSource.YOUTUBE -> submitSearch()
+            SearchSource.YOUTUBE -> if (_query.value.isNotBlank()) submitSearch()
             SearchSource.ADDONS -> if (_query.value.isNotBlank()) submitSearch()
+            SearchSource.SPOTIFY -> if (_query.value.isNotBlank()) submitSearch()
         }
     }
 
