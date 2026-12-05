@@ -2522,7 +2522,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { com.music.zenith.data.spotify.SpotifySearch.search(q) }.fold(
                 onSuccess = { res ->
                     if (_searchSource.value == SearchSource.SPOTIFY && _query.value.trim() == q) {
-                        _spotifyResults.value = if (res.isEmpty()) UiState.Error(text(R.string.nothing_found)) else UiState.Success(res)
+                        _spotifyResults.value = if (res.isEmpty) UiState.Error(text(R.string.no_results)) else UiState.Success(res)
                     }
                 },
                 onFailure = { err ->

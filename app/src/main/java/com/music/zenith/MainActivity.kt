@@ -4064,28 +4064,27 @@ private fun ZeroFuelApp(
                                 onSpotifyTrackClick = { track ->
                                     scope.launch {
                                         val q = listOf(track.title, track.artist).filter { it.isNotBlank() }.joinToString(" ").trim()
-                                        val yt = runCatching { com.music.zenith.data.YtMusicRepository.search(q, com.music.zenith.data.model.SearchFilter.SONGS) }.getOrNull().orEmpty()
-                                        val song = yt.firstNotNullOfOrNull { r ->
+                                        val ytSongs: List<com.music.zenith.data.model.SearchResult> =
+                                            com.music.zenith.data.YtMusicRepository.searchPage(q, com.music.zenith.data.model.SearchFilter.SONGS)
+                                                .getOrNull()?.rows ?: emptyList<com.music.zenith.data.model.SearchResult>()
+                                        val ytAll: List<com.music.zenith.data.model.SearchResult> =
+                                            com.music.zenith.data.YtMusicRepository.searchPage(q, com.music.zenith.data.model.SearchFilter.ALL)
+                                                .getOrNull()?.rows ?: emptyList<com.music.zenith.data.model.SearchResult>()
+                                        val song: com.music.zenith.data.model.Song? = (ytSongs + ytAll).firstNotNullOfOrNull { r: com.music.zenith.data.model.SearchResult ->
                                             when (r) {
                                                 is com.music.zenith.data.model.SearchResult.TopTrack -> r.song
                                                 is com.music.zenith.data.model.SearchResult.Track -> r.song
-                                                else -> null
-                                            }
-                                        } ?: runCatching { com.music.zenith.data.YtMusicRepository.search(q, null) }.getOrNull().orEmpty().firstNotNullOfOrNull { r ->
-                                            when (r) {
-                                                is com.music.zenith.data.model.SearchResult.TopTrack -> r.song
-                                                is com.music.zenith.data.model.SearchResult.Track -> r.song
-                                                else -> null
+                                                is com.music.zenith.data.model.SearchResult.Browse -> null
                                             }
                                         }
                                         if (song != null) {
                                             playFrom(
-                                                listOf(song),
+                                                listOf<com.music.zenith.data.model.Song>(song),
                                                 0,
-                                                QueueSource(track.title, com.music.zenith.data.model.PlaybackSourceType.SEARCH, "spotify:${track.id}"),
+                                                QueueSource(track.title, com.music.zenith.data.model.PlaybackSourceType.SEARCH, "spotify:" + track.id),
                                             )
                                         } else {
-                                            android.widget.Toast.makeText(context, context.getString(R.string.nothing_found), android.widget.Toast.LENGTH_SHORT).show()
+                                            android.widget.Toast.makeText(context, context.getString(R.string.no_results), android.widget.Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                 },
@@ -4093,7 +4092,7 @@ private fun ZeroFuelApp(
                                     val id = url.substringAfterLast('/').substringBefore('?')
                                     when {
                                         url.contains("/playlist/") && id.isNotBlank() ->
-                                            navigator.push(AppRoute.Detail(SPOTIFY_PAGE_PREFIX + id, title, null, BrowseType.PLAYLIST))
+                                            viewModel.openDetail(SPOTIFY_PAGE_PREFIX + id, title, null, null, BrowseType.PLAYLIST)
                                         else -> runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
                                     }
                                 },
