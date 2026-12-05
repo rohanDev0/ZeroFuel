@@ -844,29 +844,31 @@ object YtMusicRepository {
         val suggested: List<Song> = emptyList(),
         /**
          * Whether the release this page describes is in the library. Only the
-         * first page can answer — a continuation carries rows and nothing else
-         * — so it is null from [moreSongs] and must not overwrite what
+         * first page can answer - a continuation carries rows and nothing else
+         * - so it is null from [moreSongs] and must not overwrite what
          * [browseSongs] already established.
          */
         val library: LibraryState? = null,
         /**
          * Whether this page's playlist is one the account made rather than one
-         * it saved — see [InnertubeParser.parsePlaylistOwned]. Null for an
+         * it saved - see [InnertubeParser.parsePlaylistOwned]. Null for an
          * album, a continuation, or a page that doesn't say.
          */
         val owned: Boolean? = null,
         /**
-         * What the page calls itself — only needed by callers that opened it
+         * What the page calls itself - only needed by callers that opened it
          * with nothing but a browse id, i.e. a tapped link. Null on a
          * continuation, which carries rows and no header.
          */
         val header: InnertubeParser.BrowseHeader? = null,
         /**
          * The editorial blurb YouTube Music writes for the release, when it
-         * has one — see [InnertubeParser.parseDescription]. Null from a
+         * has one - see [InnertubeParser.parseDescription]. Null from a
          * continuation, same as [header].
          */
         val description: String? = null,
+        /** Related release carousels from an album page (e.g. other versions / similar albums). */
+        val relatedShelves: List<HomeShelf> = emptyList(),
     )
 
     /**
@@ -902,13 +904,16 @@ object YtMusicRepository {
      * Only when that playlist is actually the better listing — see
      * [albumPlaylistOf]. Otherwise the album's own rows stand.
      */
-    private suspend fun albumPageOf(albumResponse: JsonObject): SongPage {
+        private suspend fun albumPageOf(albumResponse: JsonObject): SongPage {
         val metadata = pageOf(albumResponse)
-        val playlist = albumPlaylistOf(albumResponse, metadata.songs.size) ?: return metadata
+        val relatedShelves = InnertubeParser.parseAlbumSections(albumResponse)
+        val playlist = albumPlaylistOf(albumResponse, metadata.songs.size)
+            ?: return metadata.copy(relatedShelves = relatedShelves)
         return pageOf(playlist).copy(
             library = metadata.library,
             header = metadata.header,
             description = metadata.description,
+            relatedShelves = relatedShelves,
         )
     }
 
