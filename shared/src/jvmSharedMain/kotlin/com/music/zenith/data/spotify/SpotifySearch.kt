@@ -7,13 +7,17 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
-import java.net.URLEncoder
+import okhttp3.RequestBody.Companion.toRequestBody
 
 data class SpotifySearchTrack(
     val id: String,
@@ -38,74 +42,78 @@ data class SpotifySearchResults(
     val albums: List<SpotifySearchItem> = emptyList(),
     val artists: List<SpotifySearchItem> = emptyList(),
     val playlists: List<SpotifySearchItem> = emptyList(),
+    val topGenre: String? = null,
+    val chips: List<String> = emptyList(),
 ) {
     val isEmpty: Boolean get() = tracks.isEmpty() && albums.isEmpty() && artists.isEmpty() && playlists.isEmpty()
 }
 
 /** Spotify search using the existing Spotify session token (same auth as Spotify library/canvas). */
 object SpotifySearch {
+    private const val GQL = "https://api-partner.spotify.com/pathfinder/v2/query"
+    private const val SEARCH_HASH = "dd4baf2c2759133c5422531bda654eadd8363589991778e0496abb8b9d9a40bc"
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val mediaType = "application/json; charset=utf-8".toMediaType()
 
     suspend fun search(query: String, limit: Int = 10): SpotifySearchResults = withContext(Dispatchers.IO) {
         val q = query.trim()
         if (q.isBlank()) return@withContext SpotifySearchResults()
         val tokens = SpotifyLibrary.auth?.tokens() ?: throw IllegalStateException("Spotify sign-in expired")
 
-        // Prefer spclient search (works with web-player session tokens); fall back to Web API.
-        runCatching { searchSpClient(q, limit, tokens) }.getOrElse { first ->
-            runCatching { searchWebApi(q, limit, tokens) }.getOrElse { second ->
-                val msg = listOf(first.message, second.message).firstOrNull { !it.isNullOrBlank() }.orEmpty()
-                throw IllegalStateException(friendlyMessage(msg, first))
-            }
+        val variables = buildJsonObject {
+            put("searchTerm", q)
+            put("offset", 0)
+            put("limit", limit)
+            put("numberOfTopResults", 5)
+            put("includeAudiobooks", false)
+            put("includeArtistHasConcertsField", false)
+            put("includePreReleases", true)
+            put("includeLocalConcertsField", false)
+            put("includeAuthors", false)
+            put(
+                "sectionFilters",
+                buildJsonArray {
+                    add(kotlinx.serialization.json.JsonPrimitive("Artist"))
+                    add(kotlinx.serialization.json.JsonPrimitive("Album"))
+                    add(kotlinx.serialization.json.JsonPrimitive("Track"))
+                    add(kotlinx.serialization.json.JsonPrimitive("Playlist"))
+                    add(kotlinx.serialization.json.JsonPrimitive("Genre"))
+                },
+            )
         }
-    }
 
-    private fun friendlyMessage(msg: String, err: Throwable): String {
-        val m = msg.lowercase()
-        return when {
-            "rate limit" in m || "limit exceeded" in m -> "Spotify search is rate-limited right now. Try again in a moment."
-            "sign-in" in m || "expired" in m || "unauthorized" in m || "401" in m -> "Spotify sign-in expired"
-            msg.isNotBlank() -> msg
-            else -> err.message?.takeIf { it.isNotBlank() } ?: "Spotify search failed"
+        val body = buildJsonObject {
+            put("variables", variables)
+            put("operationName", "searchDesktop")
+            put("extensions", buildJsonObject {
+                put("persistedQuery", buildJsonObject {
+                    put("version", 1)
+                    put("sha256Hash", SEARCH_HASH)
+                })
+            })
         }
-    }
 
-    private fun searchSpClient(query: String, limit: Int, tokens: SpotifyLibrary.Tokens): SpotifySearchResults {
-        val url = "https://spclient.wg.spotify.com/searchview/km/v4/search/" +
-            URLEncoder.encode(query, Charsets.UTF_8.name()) +
-            "?limit=$limit&entityTypes=album,artist,playlist,track&imageSize=large&catalogue=premium"
         val request = Request.Builder()
-            .url(url)
-            .get()
+            .url(GQL)
+            .post(body.toString().toRequestBody(mediaType))
             .header("Authorization", "Bearer ${tokens.bearer}")
             .header("Accept", "application/json")
             .header("app-platform", "WebPlayer")
+            .header("Origin", "https://open.spotify.com")
+            .header("Referer", "https://open.spotify.com/")
             .apply { tokens.clientToken?.let { header("Client-Token", it) } }
             .build()
-        val text = Http.client.newCall(request).execute().use { resp ->
-            val payload = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) throw IllegalStateException(apiError(payload, resp.code))
-            payload
-        }
-        return parseSpClient(json.parseToJsonElement(text).jsonObject)
-    }
 
-    private fun searchWebApi(query: String, limit: Int, tokens: SpotifyLibrary.Tokens): SpotifySearchResults {
-        val url = "https://api.spotify.com/v1/search?type=track,album,artist,playlist&limit=$limit&market=from_token&q=" +
-            URLEncoder.encode(query, Charsets.UTF_8.name())
-        val request = Request.Builder()
-            .url(url)
-            .get()
-            .header("Authorization", "Bearer ${tokens.bearer}")
-            .header("Accept", "application/json")
-            .apply { tokens.clientToken?.let { header("Client-Token", it) } }
-            .build()
         val text = Http.client.newCall(request).execute().use { resp ->
             val payload = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) throw IllegalStateException(apiError(payload, resp.code))
             payload
         }
-        return parseWebApiSearch(json.parseToJsonElement(text).jsonObject)
+        val root = json.parseToJsonElement(text).jsonObject
+        val gqlError = root.arr("errors")?.firstOrNull()?.jsonObject?.str("message")
+        if (!gqlError.isNullOrBlank()) throw IllegalStateException(gqlError)
+        val data = root.obj("data")?.obj("searchV2") ?: return@withContext SpotifySearchResults()
+        parseSearchV2(data)
     }
 
     private fun apiError(payload: String, code: Int): String {
@@ -113,91 +121,82 @@ object SpotifySearch {
         val msg = root?.obj("error")?.str("message")
             ?: root?.str("error_description")
             ?: root?.str("message")
-        return msg ?: "Spotify search failed ($code)"
+        val m = (msg ?: "").lowercase()
+        return when {
+            "rate limit" in m || "limit exceeded" in m -> "Spotify search is rate-limited right now. Try again in a moment."
+            "sign-in" in m || "expired" in m || "unauthorized" in m || code == 401 || code == 403 -> "Spotify sign-in expired"
+            !msg.isNullOrBlank() -> msg
+            else -> "Spotify search failed ($code)"
+        }
     }
 
-    private fun parseSpClient(root: JsonObject): SpotifySearchResults {
-        val results = root.obj("results") ?: root
-        val tracks = results.obj("tracks")?.arr("hits").orEmpty().mapNotNull { el ->
-            val o = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
-            val id = (o.str("id") ?: o.str("uri"))?.substringAfterLast(':') ?: return@mapNotNull null
-            val name = o.str("name") ?: return@mapNotNull null
+    private fun parseSearchV2(v2: JsonObject): SpotifySearchResults {
+        val tracks = v2.obj("tracksV2")?.arr("items").orEmpty().mapNotNull { el ->
+            val item = el.jsonObject.obj("item")?.obj("data") ?: return@mapNotNull null
+            val uri = item.str("uri") ?: return@mapNotNull null
+            val id = uri.substringAfterLast(':').takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val name = item.str("name") ?: return@mapNotNull null
+            val artists = item.obj("artists")?.arr("items").orEmpty().mapNotNull { it.jsonObject.obj("profile")?.str("name") ?: it.jsonObject.str("name") }
+            val album = item.obj("albumOfTrack")
             SpotifySearchTrack(
                 id = id,
                 title = name,
-                artist = o.arr("artists").orEmpty().mapNotNull { runCatching { it.jsonObject.str("name") }.getOrNull() }.joinToString(", "),
-                album = o.obj("album")?.str("name"),
-                durationMs = o.int("duration_ms") ?: o.int("duration") ?: 0,
-                imageUrl = o.obj("album")?.arr("images")?.bestImage() ?: o.obj("image")?.str("url") ?: o.str("image"),
-                url = o.str("shareUrl") ?: "https://open.spotify.com/track/$id",
+                artist = artists.joinToString(", "),
+                album = album?.str("name"),
+                durationMs = item.obj("duration")?.int("totalMilliseconds") ?: 0,
+                imageUrl = album?.obj("coverArt")?.arr("sources")?.bestImage(),
+                url = "https://open.spotify.com/track/$id",
             )
         }
-        val albums = results.obj("albums")?.arr("hits").orEmpty().mapNotNull { el ->
-            val o = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
-            val id = (o.str("id") ?: o.str("uri"))?.substringAfterLast(':') ?: return@mapNotNull null
-            val name = o.str("name") ?: return@mapNotNull null
-            val artist = o.arr("artists").orEmpty().mapNotNull { runCatching { it.jsonObject.str("name") }.getOrNull() }.joinToString(", ")
-            SpotifySearchItem(id, name, artist.ifBlank { "Album" }, o.arr("images")?.bestImage() ?: o.obj("image")?.str("url") ?: o.str("image"), o.str("shareUrl") ?: "https://open.spotify.com/album/$id")
-        }
-        val artists = results.obj("artists")?.arr("hits").orEmpty().mapNotNull { el ->
-            val o = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
-            val id = (o.str("id") ?: o.str("uri"))?.substringAfterLast(':') ?: return@mapNotNull null
-            val name = o.str("name") ?: return@mapNotNull null
-            SpotifySearchItem(id, name, "Artist", o.arr("images")?.bestImage() ?: o.obj("image")?.str("url") ?: o.str("image"), o.str("shareUrl") ?: "https://open.spotify.com/artist/$id")
-        }
-        val playlists = results.obj("playlists")?.arr("hits").orEmpty().mapNotNull { el ->
-            val o = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
-            val id = (o.str("id") ?: o.str("uri"))?.substringAfterLast(':') ?: return@mapNotNull null
-            val name = o.str("name") ?: return@mapNotNull null
-            val owner = o.str("owner") ?: o.obj("owner")?.str("name") ?: o.obj("owner")?.str("display_name")
-            SpotifySearchItem(id, name, listOfNotNull("Playlist", owner).joinToString(" • "), o.arr("images")?.bestImage() ?: o.obj("image")?.str("url") ?: o.str("image"), o.str("shareUrl") ?: "https://open.spotify.com/playlist/$id")
-        }
-        val out = SpotifySearchResults(tracks, albums, artists, playlists)
-        return if (out.isEmpty) parseWebApiSearch(root) else out
-    }
 
-    private fun parseWebApiSearch(root: JsonObject): SpotifySearchResults {
-        val tracks = root.obj("tracks")?.arr("items").orEmpty().mapNotNull { el ->
-            val o = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
-            val id = o.str("id") ?: o.str("uri")?.substringAfterLast(':') ?: return@mapNotNull null
-            SpotifySearchTrack(
-                id = id,
-                title = o.str("name") ?: return@mapNotNull null,
-                artist = o.arr("artists").orEmpty().mapNotNull { runCatching { it.jsonObject.str("name") }.getOrNull() }.joinToString(", "),
-                album = o.obj("album")?.str("name"),
-                durationMs = o.int("duration_ms") ?: 0,
-                imageUrl = o.obj("album")?.arr("images")?.firstUrl(),
-                url = o.obj("external_urls")?.str("spotify") ?: "https://open.spotify.com/track/$id",
-            )
+        val albums = v2.obj("albumsV2")?.arr("items").orEmpty().mapNotNull { el ->
+            val item = el.jsonObject.obj("data") ?: return@mapNotNull null
+            val uri = item.str("uri") ?: return@mapNotNull null
+            val id = uri.substringAfterLast(':').takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val name = item.str("name") ?: return@mapNotNull null
+            val artist = item.obj("artists")?.arr("items").orEmpty().mapNotNull { it.jsonObject.obj("profile")?.str("name") }.joinToString(", ")
+            val year = item.obj("date")?.int("year")?.toString()
+            SpotifySearchItem(id, name, listOfNotNull(artist.takeIf { it.isNotBlank() }, year).joinToString(" • ").ifBlank { "Album" }, item.obj("coverArt")?.arr("sources")?.bestImage(), "https://open.spotify.com/album/$id")
         }
-        val albums = root.obj("albums")?.arr("items").orEmpty().mapNotNull { el ->
-            val o = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
-            val id = o.str("id") ?: o.str("uri")?.substringAfterLast(':') ?: return@mapNotNull null
-            SpotifySearchItem(id, o.str("name") ?: return@mapNotNull null, o.arr("artists").orEmpty().mapNotNull { runCatching { it.jsonObject.str("name") }.getOrNull() }.joinToString(", ").ifBlank { "Album" }, o.arr("images")?.firstUrl(), o.obj("external_urls")?.str("spotify") ?: "https://open.spotify.com/album/$id")
+
+        val artists = v2.obj("artists")?.arr("items").orEmpty().mapNotNull { el ->
+            val item = el.jsonObject.obj("data") ?: return@mapNotNull null
+            val uri = item.str("uri") ?: return@mapNotNull null
+            val id = uri.substringAfterLast(':').takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val name = item.obj("profile")?.str("name") ?: item.str("name") ?: return@mapNotNull null
+            SpotifySearchItem(id, name, "Artist", item.obj("visuals")?.obj("avatarImage")?.arr("sources")?.bestImage(), "https://open.spotify.com/artist/$id")
         }
-        val artists = root.obj("artists")?.arr("items").orEmpty().mapNotNull { el ->
-            val o = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
-            val id = o.str("id") ?: o.str("uri")?.substringAfterLast(':') ?: return@mapNotNull null
-            SpotifySearchItem(id, o.str("name") ?: return@mapNotNull null, "Artist", o.arr("images")?.firstUrl(), o.obj("external_urls")?.str("spotify") ?: "https://open.spotify.com/artist/$id")
+
+        val playlists = v2.obj("playlists")?.arr("items").orEmpty().mapNotNull { el ->
+            val item = el.jsonObject.obj("data") ?: return@mapNotNull null
+            val uri = item.str("uri") ?: return@mapNotNull null
+            val id = uri.substringAfterLast(':').takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val name = item.str("name") ?: return@mapNotNull null
+            val owner = item.obj("ownerV2")?.obj("data")?.str("name")
+            SpotifySearchItem(id, name, listOfNotNull("Playlist", owner).joinToString(" • "), item.obj("images")?.arr("items").orEmpty().firstOrNull()?.jsonObject?.arr("sources")?.bestImage(), "https://open.spotify.com/playlist/$id")
         }
-        val playlists = root.obj("playlists")?.arr("items").orEmpty().mapNotNull { el ->
-            val o = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
-            val id = o.str("id") ?: o.str("uri")?.substringAfterLast(':') ?: return@mapNotNull null
-            SpotifySearchItem(id, o.str("name") ?: return@mapNotNull null, listOfNotNull("Playlist", o.obj("owner")?.str("display_name") ?: o.obj("owner")?.str("name")).joinToString(" • "), o.arr("images")?.firstUrl(), o.obj("external_urls")?.str("spotify") ?: "https://open.spotify.com/playlist/$id")
+
+        val topGenre = v2.obj("topResultsV2")?.arr("itemsV2").orEmpty().firstNotNullOfOrNull { el ->
+            val item = runCatching { el.jsonObject.obj("item")?.obj("data") }.getOrNull() ?: return@firstNotNullOfOrNull null
+            val uri = item.str("uri").orEmpty()
+            if (uri.startsWith("spotify:genre:")) item.str("name") else null
         }
-        return SpotifySearchResults(tracks, albums, artists, playlists)
+        val chips = v2.obj("chipOrder")?.obj("items").orEmpty().mapNotNull { runCatching { it.jsonObject.str("typeName") }.getOrNull() }
+            .filter { it.isNotBlank() }
+
+        return SpotifySearchResults(tracks, albums, artists, playlists, topGenre, chips)
     }
 }
 
-private fun JsonArray.firstUrl(): String? = mapNotNull { runCatching { it.jsonObject.str("url") }.getOrNull() }.firstOrNull()
 private fun JsonArray.bestImage(): String? {
     val imgs = mapNotNull { el ->
         val o = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
         val url = o.str("url") ?: return@mapNotNull null
         val w = o.int("width") ?: 0
-        url to w
+        val h = o.int("height") ?: 0
+        Triple(url, w, h)
     }
-    return imgs.maxByOrNull { it.second }?.first ?: imgs.firstOrNull()?.first
+    return imgs.maxByOrNull { it.second * 10000 + it.third }?.first ?: imgs.firstOrNull()?.first
 }
 private fun JsonObject.obj(key: String): JsonObject? = this[key]?.takeIf { it !is JsonNull }?.let { runCatching { it.jsonObject }.getOrNull() }
 private fun JsonObject.arr(key: String): JsonArray? = this[key]?.takeIf { it !is JsonNull }?.let { runCatching { it.jsonArray }.getOrNull() }

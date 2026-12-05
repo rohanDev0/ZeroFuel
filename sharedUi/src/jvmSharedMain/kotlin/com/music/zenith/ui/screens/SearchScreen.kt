@@ -336,6 +336,11 @@ fun SearchScreen(
                     results = spotifyResults,
                     onTrackClick = onSpotifyTrackClick,
                     onItemClick = onSpotifyItemClick,
+                    onQuerySelect = { term ->
+                        onQueryChange(term)
+                        onSearch(term)
+                        focusManager.clearFocus()
+                    },
                 )
                 searchingLibrary || searchingAddons -> librarySearchResults(
                     query = query.trim(),
@@ -1169,10 +1174,40 @@ private fun LazyListScope.spotifySearchResults(
     results: UiState<com.music.zenith.data.spotify.SpotifySearchResults>?,
     onTrackClick: (com.music.zenith.data.spotify.SpotifySearchTrack) -> Unit,
     onItemClick: (url: String, title: String) -> Unit,
+    onQuerySelect: (String) -> Unit = {},
 ) {
     when {
-        query.isEmpty() -> item(key = "spotify:idle") {
-            MessageState(stringResource(Res.string.search_spotify_hint))
+        query.isEmpty() -> {
+            item(key = "spotify:idle") {
+                MessageState(stringResource(Res.string.search_spotify_hint))
+            }
+            item(key = "spotify:genres") {
+                val genres = listOf("Pop", "Hip-Hop", "Rock", "K-Pop", "R&B", "Indie", "EDM", "Jazz", "Bollywood", "Chill", "Workout", "Sad")
+                Column(Modifier.fillMaxWidth().padding(horizontal = PAGE_GUTTER, vertical = 8.dp)) {
+                    Text(
+                        text = "Browse genres",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(bottom = 10.dp),
+                    )
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        genres.forEach { genre ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f))
+                                    .clickable { onQuerySelect(genre) }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                            ) {
+                                Text(genre, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+                }
+            }
         }
         results == null || results is UiState.Loading -> item(key = "spotify:loading") {
             Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
@@ -1185,10 +1220,34 @@ private fun LazyListScope.spotifySearchResults(
             fun header(key: String, title: String) = item(key = key) {
                 Text(title, modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 14.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
             }
+            r.topGenre?.takeIf { it.isNotBlank() }?.let { genre ->
+                item(key = "spotify:genre-top") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = PAGE_GUTTER, vertical = 6.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                            .clickable { onQuerySelect(genre) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("#", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(genre, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Genre", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
             if (r.tracks.isNotEmpty()) {
                 header("spotify:tracks:h", "Songs")
                 items(r.tracks, key = { t -> "spotify:track:" + t.id }) { t ->
-                    SpotifyRow(t.imageUrl, t.title, listOf(t.artist, t.album).filter { !it.isNullOrBlank() }.joinToString(" • "), circle = false) { onTrackClick(t) }
+                    SpotifyRow(t.imageUrl, t.title, listOf(t.artist, t.album).filter { !it.isNullOrBlank() }.joinToString(" ? "), circle = false) { onTrackClick(t) }
                 }
             }
             if (r.albums.isNotEmpty()) {
@@ -1208,6 +1267,9 @@ private fun LazyListScope.spotifySearchResults(
                 items(r.playlists, key = { i -> "spotify:playlist:" + i.id }) { i ->
                     SpotifyRow(i.imageUrl, i.title, i.subtitle ?: "Playlist", circle = false) { onItemClick(i.url, i.title) }
                 }
+            }
+            if (r.isEmpty) {
+                item(key = "spotify:empty") { MessageState(stringResource(Res.string.no_results)) }
             }
         }
     }
