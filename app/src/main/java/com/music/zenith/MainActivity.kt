@@ -4092,7 +4092,7 @@ private fun ZeroFuelApp(
                                     val id = url.substringAfterLast('/').substringBefore('?')
                                     when {
                                         url.contains("/playlist/") && id.isNotBlank() ->
-                                            viewModel.openDetail(SPOTIFY_PAGE_PREFIX + id, title, null, null, BrowseType.PLAYLIST)
+                                            viewModel.openDetail(SPOTIFY_PAGE_PREFIX + id, title ?: "Spotify playlist", null, null, BrowseType.PLAYLIST)
                                         else -> runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
                                     }
                                 },
