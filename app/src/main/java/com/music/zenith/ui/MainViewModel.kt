@@ -2460,7 +2460,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onQueryChange(newValue: String) {
         _query.value = newValue
         if (newValue.isBlank()) {
-            searchJob?.cancel()
             searchSubmitted = false
             _suggestions.value = emptyList()
             _typeaheadResults.value = emptyList()
