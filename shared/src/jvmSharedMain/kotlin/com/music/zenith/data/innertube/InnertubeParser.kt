@@ -286,9 +286,13 @@ object InnertubeParser {
      * titles/items come from YouTube. Empty when the page has none.
      */
     fun parseAlbumSections(root: JsonElement): List<HomeShelf> =
-        sectionList(root).a("contents").mapNotNull { section ->
-            section.o("musicCarouselShelfRenderer")?.let(::carouselShelf)
-        }
+        root.o("contents")
+            .o("singleColumnBrowseResultsRenderer").a("tabs")?.firstOrNull()
+            .o("tabRenderer").o("content").o("sectionListRenderer").a("contents")
+            .orEmpty()
+            .mapNotNull { section ->
+                section.o("musicCarouselShelfRenderer")?.let(::carouselShelf)
+            }
 
 private fun carouselShelf(carousel: JsonObject): HomeShelf? {
         val header = carousel.o("header").o("musicCarouselShelfBasicHeaderRenderer")

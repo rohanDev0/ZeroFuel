@@ -181,8 +181,9 @@ object SpotifySearch {
             val uri = item.str("uri").orEmpty()
             if (uri.startsWith("spotify:genre:")) item.str("name") else null
         }
-        val chips = v2.obj("chipOrder")?.obj("items").orEmpty().mapNotNull { runCatching { it.jsonObject.str("typeName") }.getOrNull() }
-            .filter { it.isNotBlank() }
+        val chips = v2.obj("chipOrder")?.arr("items").orEmpty().mapNotNull { el ->
+            runCatching { el.jsonObject.str("typeName") }.getOrNull()
+        }.filter { it.isNotBlank() }
 
         return SpotifySearchResults(tracks, albums, artists, playlists, topGenre, chips)
     }
