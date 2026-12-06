@@ -214,6 +214,7 @@
     <string name="search_spotify_hint">Cari lagu, album, artis, playlist di Spotify</string>
     <string name="spotify_sign_in_required">Hubungkan Spotify di Pengaturan untuk mencari</string>
     <string name="search_addons_empty">Cari di semua addon yang aktif sekaligus. Lagu diputar langsung dari addon.</string>
+    <string name="no_results">Tidak ada hasil.</string>
     <string name="search_addons_no_results">Tidak ada addon yang memiliki “%1$s”.</string>
     <string name="sign_in_with_google">Masuk dengan Google</string>
     <string name="top_picks_for_you">Pilihan Teratas untuk Anda</string>

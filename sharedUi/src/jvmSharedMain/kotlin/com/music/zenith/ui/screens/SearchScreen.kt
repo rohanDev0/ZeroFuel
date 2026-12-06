@@ -19,6 +19,7 @@ import androidx.compose.foundation.clickable
 import com.music.zenith.ui.components.StyledSegmentedControl
 import com.music.zenith.ui.components.longPressMenuClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -337,8 +338,7 @@ fun SearchScreen(
                     onTrackClick = onSpotifyTrackClick,
                     onItemClick = onSpotifyItemClick,
                     onQuerySelect = { term ->
-                        onQueryChange(term)
-                        onSearch(term)
+                        onSuggestionClick(term)
                         focusManager.clearFocus()
                     },
                 )
@@ -1169,6 +1169,7 @@ private fun BrowseRow(item: BrowseItem, onClick: () -> Unit, onLongPress: (() ->
 /** How far an addon row the quality setting won't play is dimmed; Material's disabled level. */
 private const val BLOCKED_ROW_ALPHA = 0.38f
 
+@OptIn(ExperimentalLayoutApi::class)
 private fun LazyListScope.spotifySearchResults(
     query: String,
     results: UiState<com.music.zenith.data.spotify.SpotifySearchResults>?,
