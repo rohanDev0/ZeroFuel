@@ -19,6 +19,7 @@ import androidx.compose.foundation.clickable
 import com.music.zenith.ui.components.StyledSegmentedControl
 import com.music.zenith.ui.components.longPressMenuClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -160,6 +161,12 @@ fun SearchScreen(
     searchingAddons: Boolean = false,
     /** The Addons source's tracks for the submitted query; null until one is submitted. */
     addonResults: UiState<List<Song>>? = null,
+    /** Whether searching Spotify. */
+    searchingSpotify: Boolean = false,
+    /** Spotify search results. */
+    spotifyResults: UiState<com.music.zenith.data.spotify.SpotifySearchResults>? = null,
+    onSpotifyTrackClick: (com.music.zenith.data.spotify.SpotifySearchTrack) -> Unit = {},
+    onSpotifyItemClick: (url: String, title: String) -> Unit = { _, _ -> },
     /**
      * Addon rows the connection's quality setting won't play. Shown dimmed,
      * kept out of the queue a tap builds, and answered by [onBlockedSongClick]
@@ -217,7 +224,7 @@ fun SearchScreen(
     // MainViewModel.suggestions. Nothing below it is worth showing while it is
     // up: the results are for whatever was searched before this edit began,
     // and so are the filter tabs above them.
-    val suggesting = suggestions.isNotEmpty() && !searchingLibrary && !searchingAddons
+    val suggesting = suggestions.isNotEmpty() && !searchingLibrary && !searchingAddons && !searchingSpotify
     // Live media results arrive from the parallel typeahead pipeline; show
     // them only while the user is still typing (suggestions visible), so they
     // appear as a dropdown beneath the text completions rather than floating
@@ -304,7 +311,7 @@ fun SearchScreen(
             // They are YouTube's categories, so the Library source has none.
             // The same selector as the sources above it and a folder's tabs, so
             // the app has one look for "pick one of these".
-            if (results != null && !suggesting && !searchingLibrary && !searchingAddons) {
+            if (results != null && !suggesting && !searchingLibrary && !searchingAddons && !searchingSpotify) {
                 StyledSegmentedControl(
                     options = SearchFilter.entries.map { it.label },
                     selectedIndex = filter.ordinal,
@@ -325,6 +332,16 @@ fun SearchScreen(
             contentPadding = PaddingValues(top = headerHeight, bottom = contentPadding.calculateBottomPadding()),
         ) {
             when {
+                searchingSpotify -> spotifySearchResults(
+                    query = query.trim(),
+                    results = spotifyResults,
+                    onTrackClick = onSpotifyTrackClick,
+                    onItemClick = onSpotifyItemClick,
+                    onQuerySelect = { term ->
+                        onSuggestionClick(term)
+                        focusManager.clearFocus()
+                    },
+                )
                 searchingLibrary || searchingAddons -> librarySearchResults(
                     query = query.trim(),
                     results = if (searchingAddons) addonResults else libraryResults,
@@ -1151,3 +1168,130 @@ private fun BrowseRow(item: BrowseItem, onClick: () -> Unit, onLongPress: (() ->
 
 /** How far an addon row the quality setting won't play is dimmed; Material's disabled level. */
 private const val BLOCKED_ROW_ALPHA = 0.38f
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.spotifySearchResults(
+    query: String,
+    results: UiState<com.music.zenith.data.spotify.SpotifySearchResults>?,
+    onTrackClick: (com.music.zenith.data.spotify.SpotifySearchTrack) -> Unit,
+    onItemClick: (url: String, title: String) -> Unit,
+    onQuerySelect: (String) -> Unit = {},
+) {
+    when {
+        query.isEmpty() -> {
+            item(key = "spotify:idle") {
+                MessageState(stringResource(Res.string.search_spotify_hint))
+            }
+            item(key = "spotify:genres") {
+                val genres = listOf("Pop", "Hip-Hop", "Rock", "K-Pop", "R&B", "Indie", "EDM", "Jazz", "Bollywood", "Chill", "Workout", "Sad")
+                Column(Modifier.fillMaxWidth().padding(horizontal = PAGE_GUTTER, vertical = 8.dp)) {
+                    Text(
+                        text = "Browse genres",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(bottom = 10.dp),
+                    )
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        genres.forEach { genre ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f))
+                                    .clickable { onQuerySelect(genre) }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                            ) {
+                                Text(genre, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        results == null || results is UiState.Loading -> item(key = "spotify:loading") {
+            Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
+            }
+        }
+        results is UiState.Error -> item(key = "spotify:error") { MessageState(results.message) }
+        results is UiState.Success -> {
+            val r = results.data
+            fun header(key: String, title: String) = item(key = key) {
+                Text(title, modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 14.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            }
+            r.topGenre?.takeIf { it.isNotBlank() }?.let { genre ->
+                item(key = "spotify:genre-top") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = PAGE_GUTTER, vertical = 6.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                            .clickable { onQuerySelect(genre) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("#", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(genre, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Genre", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            if (r.tracks.isNotEmpty()) {
+                header("spotify:tracks:h", "Songs")
+                items(r.tracks, key = { t -> "spotify:track:" + t.id }) { t ->
+                    SpotifyRow(t.imageUrl, t.title, listOf(t.artist, t.album).filter { !it.isNullOrBlank() }.joinToString(" ? "), circle = false) { onTrackClick(t) }
+                }
+            }
+            if (r.albums.isNotEmpty()) {
+                header("spotify:albums:h", "Albums")
+                items(r.albums, key = { i -> "spotify:album:" + i.id }) { i ->
+                    SpotifyRow(i.imageUrl, i.title, i.subtitle ?: "Album", circle = false) { onItemClick(i.url, i.title) }
+                }
+            }
+            if (r.artists.isNotEmpty()) {
+                header("spotify:artists:h", "Artists")
+                items(r.artists, key = { i -> "spotify:artist:" + i.id }) { i ->
+                    SpotifyRow(i.imageUrl, i.title, i.subtitle ?: "Artist", circle = true) { onItemClick(i.url, i.title) }
+                }
+            }
+            if (r.playlists.isNotEmpty()) {
+                header("spotify:playlists:h", "Playlists")
+                items(r.playlists, key = { i -> "spotify:playlist:" + i.id }) { i ->
+                    SpotifyRow(i.imageUrl, i.title, i.subtitle ?: "Playlist", circle = false) { onItemClick(i.url, i.title) }
+                }
+            }
+            if (r.isEmpty) {
+                item(key = "spotify:empty") { MessageState(stringResource(Res.string.no_results)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpotifyRow(artwork: String?, title: String, subtitle: String, circle: Boolean, onClick: () -> Unit) {
+    val shape = if (circle) CircleShape else RoundedCornerShape(8.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = PAGE_GUTTER, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (artwork != null) {
+            AsyncImage(model = artwork, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.size(52.dp).clip(shape).thumbnailBorder(shape))
+        } else {
+            Box(Modifier.size(52.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}

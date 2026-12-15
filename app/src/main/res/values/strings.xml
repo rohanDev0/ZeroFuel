@@ -30,7 +30,11 @@
     <string name="downloaded_songs">Downloaded songs</string>
     <string name="local_music">Local Music</string>
     <string name="search_source_youtube" translatable="false">YouTube</string>
+    <string name="search_source_spotify">Spotf</string>
     <string name="search_source_addons">Addons</string>
+    <string name="search_spotify_hint">Search Spotify for songs, albums, artists, playlists</string>
+    <string name="spotify_sign_in_required">Connect Spotify in Settings to search</string>
+    <string name="spotify_session_expired">Spotify session expired. Reconnect Spotify in Settings and try again.</string>
     <string name="search_addons_none">No addons are enabled. Add one in Settings → Sources.</string>
     <string name="addon_blocked_title">Can\'t play this song</string>
     <string name="addon_blocked_quality">Audio quality on %1$s is set to %2$s. Songs from %3$s only play at Lossless — change it in Settings → Audio quality to play this one.</string>
@@ -1533,4 +1537,19 @@
     <string name="no_audio_version">No audio version found for this video</string>
     <string name="no_video_version">No video version found for this song</string>
     <string name="version_switch_in_party">Everyone in Listen Together hears the same version</string>
+    <string name="replay_head_in">You\'ve listened for over %1$s in %2$s.</string>
+    <string name="replay_head_since">You\'ve listened for over %1$s since %2$s.</string>
+    <string name="replay_head_week">You\'ve listened for over %1$s this week.</string>
+    <string name="replay_kicker_discovery">New artists you found</string>
+    <string name="replay_kicker_journey">Your listening journey</string>
+    <string name="replay_minutes_amount">%1$s minutes</string>
+    <string name="replay_preparing_audio">Preparing your Replay…</string>
+    <string name="replay_section_albums">Your Top Albums of %1$s</string>
+    <string name="replay_section_artists">Your Top Artists of %1$s</string>
+    <string name="replay_section_songs">Your Top Songs of %1$s</string>
+    <string name="replay_stat_new_artists">New artists</string>
+    <string name="replay_story_discovery_a">You found </string>
+    <string name="replay_story_discovery_b">new favorites.</string>
+    <string name="replay_story_journey_a">Your year, </string>
+    <string name="replay_story_journey_b">month by month.</string>
 </resources>

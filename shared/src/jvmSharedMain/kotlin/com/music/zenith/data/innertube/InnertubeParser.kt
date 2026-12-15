@@ -280,7 +280,18 @@ object InnertubeParser {
         return out
     }
 
-    private fun carouselShelf(carousel: JsonObject): HomeShelf? {
+        /**
+     * Recommendation carousels on an album page (e.g. "Other versions",
+     * "Releases for you", "More by ..."). Uses the same carousel parser as
+     * artist shelves; titles/items come from YouTube. Empty when the page has none.
+     */
+    fun parseAlbumSections(root: JsonElement): List<HomeShelf> =
+        collectRenderers(root, "musicCarouselShelfRenderer")
+            .mapNotNull(::carouselShelf)
+            .filter { shelf -> shelf.items.any { it.browseId != null || it.isVideo } }
+            .distinctBy { it.title }
+
+private fun carouselShelf(carousel: JsonObject): HomeShelf? {
         val header = carousel.o("header").o("musicCarouselShelfBasicHeaderRenderer")
         val title = header.o("title").runs()
         val strapline = header.o("strapline").runs()

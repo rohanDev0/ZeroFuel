@@ -1437,7 +1437,10 @@
     <string name="artist_signatures_url_hint">https://signatures.example.com</string>
     <string name="artist_signatures_unconfigured">Belum dikonfigurasi — ketuk untuk mengatur URL API</string>
     <string name="artist_signatures_test_failed">Tidak dapat menjangkau API di URL tersebut</string>
+    <string name="search_source_spotify">Spotf</string>
     <string name="search_source_addons">Addon</string>
+    <string name="search_spotify_hint">Cari lagu, album, artis, playlist di Spotify</string>
+    <string name="spotify_sign_in_required">Hubungkan Spotify di Pengaturan untuk mencari</string>
     <string name="search_addons_none">Tidak ada addon yang aktif. Tambahkan satu di Pengaturan → Sumber.</string>
     <string name="app_icon">Ikon aplikasi</string>
     <string name="app_icon_ice_cool">Ice cool</string>
@@ -1651,4 +1654,20 @@
     <string name="pipeline_pcm_data_rate">Laju data PCM</string>
     <string name="spotify_import_language_preference">Preferensi bahasa</string>
     <string name="spotify_import_language_hint">mis. Punjabi, Marathi, Korea…</string>
+    <string name="spotify_session_expired">Sesi Spotify kedaluwarsa. Hubungkan kembali Spotify di Pengaturan lalu coba lagi.</string>
+    <string name="replay_head_in">Anda telah mendengarkan lebih dari %1$s pada %2$s.</string>
+    <string name="replay_head_since">Anda telah mendengarkan lebih dari %1$s sejak %2$s.</string>
+    <string name="replay_head_week">Anda telah mendengarkan lebih dari %1$s minggu ini.</string>
+    <string name="replay_kicker_discovery">Artis baru yang Anda temukan</string>
+    <string name="replay_kicker_journey">Perjalanan mendengarkan Anda</string>
+    <string name="replay_minutes_amount">%1$s menit</string>
+    <string name="replay_preparing_audio">Menyiapkan Replay…</string>
+    <string name="replay_section_albums">Album teratas Anda — %1$s</string>
+    <string name="replay_section_artists">Artis teratas Anda — %1$s</string>
+    <string name="replay_section_songs">Lagu teratas Anda — %1$s</string>
+    <string name="replay_stat_new_artists">Artis baru</string>
+    <string name="replay_story_discovery_a">Anda menemukan </string>
+    <string name="replay_story_discovery_b">favorit baru.</string>
+    <string name="replay_story_journey_a">Tahun Anda, </string>
+    <string name="replay_story_journey_b">bulan demi bulan.</string>
 </resources>

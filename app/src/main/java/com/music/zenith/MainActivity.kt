@@ -1088,6 +1088,7 @@ private fun ZeroFuelApp(
     val searchSource by viewModel.searchSource.collectAsStateWithLifecycle()
     val libraryResults by viewModel.libraryResults.collectAsStateWithLifecycle()
     val addonResults by viewModel.addonResults.collectAsStateWithLifecycle()
+    val spotifyResults by viewModel.spotifyResults.collectAsStateWithLifecycle()
     // Collected rather than read once, so addon rows in search re-dim the
     // moment the quality setting, the connection or the watch's cap moves.
     val addonCeiling = AppSettings.ceilingFor(
@@ -3369,6 +3370,7 @@ private fun ZeroFuelApp(
                                 contentPadding = listPadding,
                                 listState = replayListState,
                                 landingPage = replayLandingPage,
+                                backdrop = pageBackdrop,
                             )
                         } else if (pageRoute == AppRoute.Spotify) {
                             SpotifyLibraryScreen(
@@ -4041,6 +4043,7 @@ private fun ZeroFuelApp(
                                 sourceSwitcher = {
                                     SegmentedControl(
                                         options = listOf(
+                                            stringResource(R.string.search_source_spotify),
                                             stringResource(R.string.search_source_youtube),
                                             stringResource(R.string.library),
                                             stringResource(R.string.search_source_addons),
@@ -4057,6 +4060,43 @@ private fun ZeroFuelApp(
                                 libraryResults = libraryResults,
                                 searchingAddons = searchSource == SearchSource.ADDONS,
                                 addonResults = addonResults,
+                                searchingSpotify = searchSource == SearchSource.SPOTIFY,
+                                spotifyResults = spotifyResults,
+                                onSpotifyTrackClick = { track ->
+                                    scope.launch {
+                                        val q = listOf(track.title, track.artist).filter { it.isNotBlank() }.joinToString(" ").trim()
+                                        val ytSongs: List<com.music.zenith.data.model.SearchResult> =
+                                            com.music.zenith.data.YtMusicRepository.searchPage(q, com.music.zenith.data.model.SearchFilter.SONGS)
+                                                .getOrNull()?.rows ?: emptyList<com.music.zenith.data.model.SearchResult>()
+                                        val ytAll: List<com.music.zenith.data.model.SearchResult> =
+                                            com.music.zenith.data.YtMusicRepository.searchPage(q, com.music.zenith.data.model.SearchFilter.ALL)
+                                                .getOrNull()?.rows ?: emptyList<com.music.zenith.data.model.SearchResult>()
+                                        val song: com.music.zenith.data.model.Song? = (ytSongs + ytAll).firstNotNullOfOrNull { r: com.music.zenith.data.model.SearchResult ->
+                                            when (r) {
+                                                is com.music.zenith.data.model.SearchResult.TopTrack -> r.song
+                                                is com.music.zenith.data.model.SearchResult.Track -> r.song
+                                                is com.music.zenith.data.model.SearchResult.Browse -> null
+                                            }
+                                        }
+                                        if (song != null) {
+                                            playFrom(
+                                                listOf<com.music.zenith.data.model.Song>(song),
+                                                0,
+                                                QueueSource(track.title, com.music.zenith.data.model.PlaybackSourceType.SEARCH, "spotify:" + track.id),
+                                            )
+                                        } else {
+                                            android.widget.Toast.makeText(context, context.getString(R.string.no_results), android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                },
+                                onSpotifyItemClick = { url, title ->
+                                    val id = url.substringAfterLast('/').substringBefore('?')
+                                    when {
+                                        url.contains("/playlist/") && id.isNotBlank() ->
+                                            viewModel.openDetail(SPOTIFY_PAGE_PREFIX + id, title.ifBlank { "Spotify playlist" }, "", null, BrowseType.PLAYLIST)
+                                        else -> runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                                    }
+                                },
                                 isBlocked = { song ->
                                     val configId = SourceRegistry.parseTrackKey(song.videoId)?.first
                                     !SourceRegistry.permitsForPlayback(configId, addonCeiling)
