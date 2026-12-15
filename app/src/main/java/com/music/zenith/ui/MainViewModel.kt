@@ -2527,9 +2527,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 onFailure = { err ->
                     if (_searchSource.value == SearchSource.SPOTIFY && _query.value.trim() == q) {
                         val msg = err.message.orEmpty()
+                        val connected = com.music.zenith.data.settings.AppSettings.spotifySpdcToken.value.isNotBlank()
                         _spotifyResults.value = UiState.Error(
-                            if (msg.contains("sign-in", true) || msg.contains("expired", true)) text(R.string.spotify_sign_in_required)
-                            else err.friendly()
+                            when {
+                                !connected || msg.contains("unavailable", true) -> text(R.string.spotify_sign_in_required)
+                                msg.contains("sign-in", true) || msg.contains("expired", true) || msg.contains("session expired", true) ->
+                                    text(R.string.spotify_session_expired)
+                                else -> err.friendly()
+                            }
                         )
                     }
                 },

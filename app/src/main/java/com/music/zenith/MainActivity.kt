@@ -3370,6 +3370,7 @@ private fun ZeroFuelApp(
                                 contentPadding = listPadding,
                                 listState = replayListState,
                                 landingPage = replayLandingPage,
+                                backdrop = pageBackdrop,
                             )
                         } else if (pageRoute == AppRoute.Spotify) {
                             SpotifyLibraryScreen(

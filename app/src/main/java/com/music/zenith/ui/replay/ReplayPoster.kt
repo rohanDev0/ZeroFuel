@@ -84,7 +84,7 @@ suspend fun renderReplayPoster(
     val songs = summary.songRows(POSTER_ROWS)
     val artists = summary.artistRows(POSTER_ROWS)
     val albums = summary.albumRows(POSTER_ALBUMS)
-    val covers = (songs + artists + albums)
+    val covers = (songs + artists + albums + summary.newArtistRows(POSTER_ROWS))
         .mapNotNull { it.artworkUrl }
         .distinct()
         .associateWith { url -> async(Dispatchers.IO) { loadBitmap(context, url) } }
@@ -160,6 +160,9 @@ private fun drawCard(
         ReplayStoryPage.ALBUMS ->
             drawAlbumCard(canvas, context, type, summary.albumRows(CARD_ROWS), covers, top)
         ReplayStoryPage.GENRES -> drawPersonalityCard(canvas, context, type, summary, top)
+        ReplayStoryPage.DISCOVERY ->
+            drawArtistsCard(canvas, context, type, summary.newArtistRows(CARD_ROWS), covers, top)
+        ReplayStoryPage.JOURNEY -> drawHabitCards(canvas, context, type, summary, top)
         ReplayStoryPage.HABITS -> drawHabitCards(canvas, context, type, summary, top)
         ReplayStoryPage.SUMMARY -> drawLinerNotes(canvas, context, type, summary, top)
     }
@@ -205,8 +208,15 @@ private fun drawRecapPoster(
     val title = if (label.length == 4 && label.all { it.isDigit() }) "Replay'${label.takeLast(2)}" else "Replay · $label"
     canvas.drawText(title, MARGIN, 150f, type.heading(62f, Color.WHITE))
     val brand = type.heading(46f, 0xE6FFFFFF.toInt()).apply { textAlign = Paint.Align.RIGHT }
-    canvas.drawText("ZeroFuel", w - MARGIN, 150f, brand)
-    drawLogo(canvas, context, w - MARGIN - brand.measureText("ZeroFuel") - LOGO_GAP, 150f)
+    canvas.drawText("Music", w - MARGIN, 150f, brand)
+    drawLogo(
+        canvas,
+        context,
+        w - MARGIN - brand.measureText("Music") - LOGO_GAP,
+        155f,
+        width = 66f,
+        height = 44f,
+    )
 
     val year = type.heading(190f, Color.WHITE).apply { textAlign = Paint.Align.CENTER }
     canvas.drawText(ellipsised(label, year, CONTENT_W), w / 2f, 430f, year)
@@ -485,7 +495,7 @@ private fun drawAtmosphere(canvas: Canvas, page: ReplayStoryPage?) {
                 r += 39f
             }
         }
-        ReplayStoryPage.GENRES -> {
+        ReplayStoryPage.GENRES, ReplayStoryPage.DISCOVERY -> {
             val dot = fillPaint(0x1AFFFFFF)
             val step = 72f
             var row = 0
@@ -502,7 +512,7 @@ private fun drawAtmosphere(canvas: Canvas, page: ReplayStoryPage?) {
                 row++
             }
         }
-        ReplayStoryPage.HABITS -> {
+        ReplayStoryPage.HABITS, ReplayStoryPage.JOURNEY -> {
             val rule = strokePaint(0x12FFFFFF, 3f)
             var y = h * 0.26f
             while (y < h) {
@@ -1203,12 +1213,19 @@ private fun drawHeader(
     val brand = type.heading(46f, 0xE6FFFFFF.toInt()).apply {
         textAlign = Paint.Align.RIGHT
     }
-    canvas.drawText("ZeroFuel", POSTER_W - MARGIN, 132f, brand)
+    canvas.drawText("Music", POSTER_W - MARGIN, 132f, brand)
     // The mark, to the left of the word, exactly as the story header and the
     // card carry it. Without it the one artefact of this app that ends up in
     // somebody else's chat was the only place the logo didn't appear.
-    val wordWidth = brand.measureText("ZeroFuel")
-    drawLogo(canvas, context, POSTER_W - MARGIN - wordWidth - LOGO_GAP, 132f)
+    val wordWidth = brand.measureText("Music")
+    drawLogo(
+        canvas,
+        context,
+        POSTER_W - MARGIN - wordWidth - LOGO_GAP,
+        137f,
+        width = 66f,
+        height = 44f,
+    )
 
     val credit = listOfNotNull(
         holder.ifBlank { context.getString(R.string.default_replay_holder) },
@@ -1517,7 +1534,7 @@ private fun drawRuns(
 }
 
 /**
- * The ZeroFuel mark, baseline-aligned with the word beside it.
+ * The Zenith mark, baseline-aligned with the word beside it.
  *
  * The same vector the app draws everywhere, tinted and given bounds rather than
  * rasterised to a PNG first — a vector drawable renders into an ordinary canvas
@@ -1617,9 +1634,9 @@ private const val POSTER_H = 1920
 private const val MARGIN = 72f
 
 /** The mark's drawn size. 730×484 in the vector, so this keeps its proportions. */
-private const val LOGO_W = 66f
-private const val LOGO_H = 44f
-private const val LOGO_GAP = 20f
+private const val LOGO_W = 45f
+private const val LOGO_H = 30f
+private const val LOGO_GAP = 14f
 
 /** The width type and artwork are laid out in. */
 private const val CONTENT_W = POSTER_W - MARGIN * 2

@@ -58,7 +58,9 @@ object SpotifySearch {
     suspend fun search(query: String, limit: Int = 10): SpotifySearchResults = withContext(Dispatchers.IO) {
         val q = query.trim()
         if (q.isBlank()) return@withContext SpotifySearchResults()
-        val tokens = SpotifyLibrary.auth?.tokens() ?: throw IllegalStateException("Spotify sign-in expired")
+        val tokens = SpotifyLibrary.auth?.tokens() ?: throw IllegalStateException(
+            if (SpotifyLibrary.auth == null) "Spotify unavailable" else "Spotify session expired"
+        )
 
         val variables = buildJsonObject {
             put("searchTerm", q)
