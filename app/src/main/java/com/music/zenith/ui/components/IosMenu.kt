@@ -44,6 +44,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -121,10 +122,18 @@ private val LightMenu = IosMenuColors(
     pressed = Color.Black.copy(alpha = 0.07f),
 )
 
-/** The panel colours for the theme in force. */
+/**
+ * Forces one palette over whatever the app theme would pick, for a menu that
+ * floats over the player's artwork and must stay white-on-dark in either theme.
+ * Null everywhere else, so ordinary menus keep following the theme.
+ */
+val LocalIosMenuColors = compositionLocalOf<IosMenuColors?> { null }
+
+/** The panel colours for the theme in force, unless a host overrides them. */
 @Composable
 fun iosMenuColors(): IosMenuColors =
-    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) DarkMenu else LightMenu
+    LocalIosMenuColors.current
+        ?: if (MaterialTheme.colorScheme.background.luminance() < 0.5f) DarkMenu else LightMenu
 
 /** The panel's silhouette: a large, continuously curved corner. */
 val IosMenuShape: Shape = RoundedCornerShape(30.dp).continuous()
@@ -432,6 +441,12 @@ fun <T : Any> IosMenuPopover(
     hazeState: HazeState? = null,
     placement: IosMenuPlacement = IosMenuPlacement.Auto,
     dimBackground: Boolean = true,
+    /**
+     * Keeps the panel, its rows and its pickers dark with white foregrounds
+     * even in a light app theme. Used by the player's menu, which sits over
+     * the artwork rather than over a page.
+     */
+    forceDark: Boolean = false,
     content: @Composable (T) -> Unit,
 ) {
     var last by remember { mutableStateOf<Pair<T, Rect?>?>(null) }
@@ -497,10 +512,11 @@ fun <T : Any> IosMenuPopover(
     // sheet's own dismiss, and back would take the player down under the menu.
     PlayerBackHandler(enabled = open, onBack = onDismiss)
 
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val scrim = Color.Black.copy(alpha = if (dark) 0.30f else 0.14f)
+    val forcedColors = if (forceDark) DarkMenu else null
+    val colors = forcedColors ?: iosMenuColors()
+    val scrim = Color.Black.copy(alpha = if (colors.dark) 0.30f else 0.14f)
     val touch = rememberIosMenuTouch(reduceMotion)
-    val pressedColor = iosMenuColors().pressed
+    val pressedColor = colors.pressed
     val insets = WindowInsets.safeDrawing
     var overlayOffset by remember { mutableStateOf(Offset.Zero) }
 
@@ -539,6 +555,7 @@ fun <T : Any> IosMenuPopover(
                     // Taps between rows land on the panel, not the scrim under it.
                     .pointerInput(Unit) {}
                     .iosMenuPanel(
+                        colors = colors,
                         translucent = true,
                         backdrop = backdrop,
                         hazeState = hazeState,
@@ -581,7 +598,10 @@ fun <T : Any> IosMenuPopover(
                         .padding(vertical = 8.dp),
                 ) {
                     IosMenuScrollEnvironment(touch) {
-                        CompositionLocalProvider(LocalMenuBackdrop provides backdrop) {
+                        CompositionLocalProvider(
+                            LocalMenuBackdrop provides backdrop,
+                            LocalIosMenuColors provides forcedColors,
+                        ) {
                             content(menuItem)
                         }
                     }

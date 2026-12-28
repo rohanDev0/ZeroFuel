@@ -7,6 +7,16 @@ import androidx.compose.ui.layout.ContentScale
 import com.music.zenith.R
 
 import android.net.Uri
+import android.provider.Settings
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -32,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -54,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.music.zenith.ui.player.PlayerBackHandler
 import com.music.zenith.ui.player.ThinSlider
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -194,10 +206,16 @@ fun SongActionsMenu(
     onShowSongInfo: ((Song) -> Unit)? = null,
     /** Keeps Add to playlist (and Remove) on the menu without an account, for playlists kept on this device. */
     canAddToPlaylist: Boolean = false,
+    /**
+     * True only for the player's three-dot overflow. Groups the primary
+     * actions on the first page and moves the secondary ones behind More.
+     */
+    playerOverflow: Boolean = false,
 ) {
     var showingSongInfo by remember(song.videoId) { mutableStateOf(false) }
     var pickingSleepTimer by remember { mutableStateOf(false) }
     var pickingSpeed by remember { mutableStateOf(false) }
+    var showMore by remember(song.videoId) { mutableStateOf(false) }
     // A menu has no pages to swap, so Song Info opens as a dialog.
     if (showingSongInfo) SongInfoDialog(song) { showingSongInfo = false }
     // Neutral rather than the sleeve's colours: the panel floats over the page
@@ -437,24 +455,330 @@ fun SongActionsMenu(
         }
     }
 
+    // ---- The player's three-dot overflow ----
+    // The same actions as the long list above, regrouped for the player: the
+    // actions people reach for on the first page, everything secondary behind
+    // More. Only the player's own menu takes this path; row and held menus
+    // keep the single list untouched.
+    val canRate = isOffline || signedIn
+    val shareAction = onShare?.takeIf { !isOffline }
+
+    val playerMainRows: @Composable ColumnScope.() -> Unit = {
+        var drawnAny = false
+        fun startsGroup(): Boolean = drawnAny.also { drawnAny = true }
+
+        // Top row tiles: rating (kept up after a tap) and Share.
+        if (canRate || shareAction != null) {
+            IosMenuQuickActions {
+                if (canRate) {
+                    IosMenuQuickAction(
+                        icon = if (liked) SfIcons.StarFill else SfIcons.Star,
+                        label = stringResource(R.string.like),
+                        tint = if (liked) palette.accent else null,
+                        onClick = onToggleLike,
+                    )
+                }
+                if (signedIn && !isOffline) {
+                    IosMenuQuickAction(
+                        icon = if (disliked) BrokenHeart.Fill else BrokenHeart.Outline,
+                        label = stringResource(R.string.dislike),
+                        tint = if (disliked) palette.accent else null,
+                        onClick = onToggleDislike,
+                    )
+                }
+                shareAction?.let {
+                    IosMenuQuickAction(icon = SfIcons.Share, label = stringResource(R.string.share), onClick = it)
+                }
+            }
+            drawnAny = true
+        }
+
+        // Playlist.
+        if (canRate || canAddToPlaylist) {
+            if (startsGroup()) IosMenuSeparator()
+            ActionRow(
+                icon = SfIcons.AddToPlaylist,
+                label = stringResource(R.string.add_to_playlist),
+                accent = palette.accent,
+                onClick = onAddToPlaylist,
+            )
+        }
+
+        // Playback and offline file.
+        if (startsGroup()) IosMenuSeparator()
+        ActionRow(
+            icon = SfIcons.Radio,
+            label = stringResource(R.string.start_radio),
+            accent = palette.accent,
+            onClick = onStartRadio,
+        )
+        ActionRow(
+            icon = SfIcons.PlayNext,
+            label = stringResource(R.string.play_next),
+            accent = palette.accent,
+            onClick = onPlayNext,
+        )
+        ActionRow(
+            icon = SfIcons.PlayLast,
+            label = stringResource(R.string.add_to_queue),
+            accent = palette.accent,
+            onClick = onAddToQueue,
+        )
+        DownloadRow(song, palette, isOffline, onDownload)
+
+        // Which recording is playing, and the song's reference sheet.
+        if (startsGroup()) IosMenuSeparator()
+        (onRollbackToOriginal ?: onUpgradeQuality)?.let {
+            ActionRow(
+                icon = if (onRollbackToOriginal != null) SfIcons.Revert else SfIcons.Upgrade,
+                label = stringResource(
+                    if (onRollbackToOriginal != null) {
+                        R.string.revert_to_original
+                    } else {
+                        R.string.upgrade_quality
+                    },
+                ),
+                accent = palette.accent,
+                enabled = onRollbackToOriginal != null || !upgradeQualityInProgress,
+                onClick = it,
+            )
+        }
+        onToggleAudioVersion?.let {
+            ActionRow(
+                icon = if (isAudioVersion) SfIcons.Video else SfIcons.MusicNote,
+                label = stringResource(
+                    when {
+                        audioVersionMissing && isAudioVersion -> R.string.no_video_version
+                        audioVersionMissing -> R.string.no_audio_version
+                        isAudioVersion -> R.string.convert_to_video
+                        else -> R.string.convert_to_audio
+                    },
+                ),
+                accent = palette.accent,
+                enabled = !audioVersionMissing,
+                onClick = it,
+            )
+        }
+        ActionRow(SfIcons.Info, stringResource(R.string.song_info), accent = palette.accent) {
+            val openInfo = onShowSongInfo
+            if (openInfo != null) openInfo(song) else showingSongInfo = true
+        }
+
+        // Everything secondary lives one page deeper.
+        if (startsGroup()) IosMenuSeparator()
+        val colors = iosMenuColors()
+        IosMenuRow(
+            label = stringResource(R.string.more),
+            icon = SfIcons.Miscellaneous,
+            onClick = { showMore = true },
+            trailing = {
+                Icon(
+                    imageVector = SfIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = colors.secondaryLabel,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+        )
+    }
+
+    val playerMoreRows: @Composable ColumnScope.() -> Unit = {
+        var drawnAny = false
+        fun startsGroup(): Boolean = drawnAny.also { drawnAny = true }
+
+        // Where the song's album and artist pages lead.
+        if (song.albumId != null || song.artistId != null || resolvingLinks) {
+            if (startsGroup()) IosMenuSeparator()
+            when (val id = song.albumId) {
+                null -> if (resolvingLinks) {
+                    LoadingActionRow(SfIcons.Album, stringResource(R.string.open_album), palette)
+                }
+                else -> ActionRow(
+                    SfIcons.Album,
+                    stringResource(R.string.open_album),
+                    accent = palette.accent,
+                    description = song.albumName,
+                ) { onOpenAlbum(id) }
+            }
+            when (val id = song.artistId) {
+                null -> if (resolvingLinks) {
+                    LoadingActionRow(SfIcons.Artist, stringResource(R.string.open_artist), palette)
+                }
+                else -> ActionRow(
+                    SfIcons.Artist,
+                    stringResource(R.string.open_artist),
+                    accent = palette.accent,
+                    description = song.artist.takeIf { it.isNotBlank() },
+                ) { onOpenArtist(id) }
+            }
+        }
+
+        // About the track playing right now rather than the song in a library.
+        if (showSleepTimer || onLyricsOffset != null || onCopyLog != null || onToggleSpatialAudio != null) {
+            if (startsGroup()) IosMenuSeparator()
+            if (showSleepTimer) {
+                ActionRow(
+                    icon = SfIcons.Performance,
+                    label = stringResource(R.string.playback_speed_tempo),
+                    value = speedTempoStatus(),
+                    accent = palette.accent,
+                ) { pickingSpeed = true }
+            }
+            if (showSleepTimer) {
+                ActionRow(
+                    icon = SfIcons.SleepTimer,
+                    label = stringResource(R.string.sleep_timer),
+                    value = sleepTimerStatus(),
+                    accent = palette.accent,
+                ) { pickingSleepTimer = true }
+            }
+            onToggleSpatialAudio?.let {
+                ActionRow(
+                    icon = SfIcons.SurroundSound,
+                    label = stringResource(
+                        if (spatialAudioOn) R.string.spatial_audio_prefer_off else R.string.spatial_audio_prefer_on,
+                    ),
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
+            onLyricsOffset?.let {
+                ActionRow(
+                    icon = SfIcons.Sliders,
+                    label = stringResource(R.string.lyrics_offset),
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
+            onCopyLog?.let {
+                ActionRow(SfIcons.Bug, stringResource(R.string.copy_log), accent = palette.accent, onClick = it)
+            }
+        }
+
+        // Library, cache and file management.
+        val removeFromPlaylist = onRemoveFromPlaylist?.takeIf { canRate || canAddToPlaylist }
+        val hasFileRows = removeFromPlaylist != null || onRemoveFromCache != null ||
+            onRemoveFromHistory != null ||
+            (onUploadToWebDav != null && isOffline && WebDavUploads.isUploadable(song))
+        if (hasFileRows) {
+            if (startsGroup()) IosMenuSeparator()
+            removeFromPlaylist?.let {
+                ActionRow(
+                    icon = SfIcons.RemoveFromPlaylist,
+                    label = stringResource(R.string.remove_from_playlist),
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
+            onRemoveFromCache?.let {
+                ActionRow(
+                    icon = SfIcons.Trash,
+                    label = stringResource(R.string.remove_from_cache),
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
+            WebDavUploadRow(song, palette, isOffline, onUploadToWebDav)
+            onRemoveFromHistory?.let {
+                ActionRow(
+                    icon = SfIcons.History,
+                    label = stringResource(R.string.remove_from_history),
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
+        }
+    }
+
+    val context = LocalContext.current
+    val appReduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val systemAnimationsOff = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) == 0f
+        }.getOrDefault(false)
+    }
+    val reduceMenuMotion = appReduceAnimation || systemAnimationsOff
+
     CompositionLocalProvider(LocalActionRowStyle provides ActionRowStyle.Menu) {
-        Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-            // The player's menu has the sleep timer, and swaps its rows for
-            // the picker in place.
-            if (pickingSleepTimer) {
-                Column(Modifier.fillMaxWidth().jellyPopIn(startAt = 0.4f)) {
-                    SleepTimerPicker(palette = palette, onBack = { pickingSleepTimer = false })
+        if (playerOverflow) {
+            val page = when {
+                pickingSleepTimer -> PlayerMenuPage.SleepTimer
+                pickingSpeed -> PlayerMenuPage.Speed
+                showMore -> PlayerMenuPage.More
+                else -> PlayerMenuPage.Main
+            }
+            // Hardware back walks back one page of the menu before dismissing it.
+            PlayerBackHandler(enabled = showMore || pickingSleepTimer || pickingSpeed) {
+                when {
+                    pickingSleepTimer -> pickingSleepTimer = false
+                    pickingSpeed -> pickingSpeed = false
+                    else -> showMore = false
                 }
-            } else if (pickingSpeed) {
-                Column(Modifier.fillMaxWidth().jellyPopIn(startAt = 0.4f)) {
-                    PlaybackSpeedPage(palette = palette, onBack = { pickingSpeed = false })
+            }
+            val scrollState = rememberScrollState()
+            LaunchedEffect(page) { scrollState.scrollTo(0) }
+            Column(modifier.fillMaxWidth().verticalScroll(scrollState)) {
+                AnimatedContent(
+                    targetState = page,
+                    transitionSpec = {
+                        val sizeTransform = SizeTransform(clip = false) { _, _ -> snap() }
+                        if (reduceMenuMotion) {
+                            (fadeIn(tween(90)) togetherWith fadeOut(tween(80))).using(sizeTransform)
+                        } else {
+                            val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                            val enter = fadeIn(tween(180)) +
+                                slideInHorizontally(tween(230)) { width -> direction * width / 10 }
+                            val exit = fadeOut(tween(130)) +
+                                slideOutHorizontally(tween(170)) { width -> -direction * width / 14 }
+                            (enter togetherWith exit).using(sizeTransform)
+                        }
+                    },
+                    label = "playerSongMenuPage",
+                ) { current ->
+                    when (current) {
+                        PlayerMenuPage.Main -> Column(Modifier.fillMaxWidth()) {
+                            playerMainRows()
+                        }
+                        PlayerMenuPage.More -> Column(Modifier.fillMaxWidth()) {
+                            MenuPageHeader(title = stringResource(R.string.more), onBack = { showMore = false })
+                            HorizontalDivider(thickness = 0.5.dp, color = palette.divider)
+                            playerMoreRows()
+                        }
+                        PlayerMenuPage.SleepTimer -> Column(Modifier.fillMaxWidth()) {
+                            SleepTimerPicker(palette = palette, onBack = { pickingSleepTimer = false })
+                        }
+                        PlayerMenuPage.Speed -> Column(Modifier.fillMaxWidth()) {
+                            PlaybackSpeedPage(palette = palette, onBack = { pickingSpeed = false })
+                        }
+                    }
                 }
-            } else {
-                rows()
+            }
+        } else {
+            Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                // The player's menu has the sleep timer, and swaps its rows for
+                // the picker in place.
+                if (pickingSleepTimer) {
+                    Column(Modifier.fillMaxWidth().jellyPopIn(startAt = 0.4f)) {
+                        SleepTimerPicker(palette = palette, onBack = { pickingSleepTimer = false })
+                    }
+                } else if (pickingSpeed) {
+                    Column(Modifier.fillMaxWidth().jellyPopIn(startAt = 0.4f)) {
+                        PlaybackSpeedPage(palette = palette, onBack = { pickingSpeed = false })
+                    }
+                } else {
+                    rows()
+                }
             }
         }
     }
 }
+
+/** The pages of the player's three-dot menu, in forward navigation order. */
+private enum class PlayerMenuPage { Main, More, SleepTimer, Speed }
 
 /**
  * Row density and layout, set by whichever surface the rows are drawn on: the
@@ -646,7 +970,7 @@ private fun SleepTimerPicker(palette: ArtworkPalette, onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxWidth()) {
-        SleepTimerHeader(
+        MenuPageHeader(
             title = stringResource(R.string.sleep_timer),
             subtitle = when {
                 countdown != null -> stringResource(R.string.pause_countdown, countdown)
@@ -698,12 +1022,12 @@ private fun SleepTimerPicker(palette: ArtworkPalette, onBack: () -> Unit) {
 }
 
 /**
- * Back arrow, title and a line under it — the top of both sleep timer pages.
- * The title at the size of a menu row's label, as the heading of a menu's own
- * sub-page, not a page's.
+ * Back arrow, title and an optional line under it — the top of a menu's own
+ * sub-page (More, sleep timer, speed). The title at the size of a menu row's
+ * label, not a page's.
  */
 @Composable
-private fun SleepTimerHeader(title: String, subtitle: String, onBack: () -> Unit) {
+private fun MenuPageHeader(title: String, subtitle: String? = null, onBack: () -> Unit) {
     val colors = iosMenuColors()
     Row(
         modifier = Modifier
@@ -729,12 +1053,14 @@ private fun SleepTimerHeader(title: String, subtitle: String, onBack: () -> Unit
                 ),
                 color = colors.label,
             )
-            Text(
-                text = subtitle,
-                fontSize = 14.sp,
-                lineHeight = 17.sp,
-                color = colors.secondaryLabel,
-            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    fontSize = 14.sp,
+                    lineHeight = 17.sp,
+                    color = colors.secondaryLabel,
+                )
+            }
         }
     }
 }
@@ -753,10 +1079,10 @@ private fun CustomSleepTimerPage(
     onStart: (Int) -> Unit,
 ) {
     var minutes by remember { mutableIntStateOf(initialMinutes) }
-    val foreground = MaterialTheme.colorScheme.onBackground
+    val foreground = palette.onBackground
 
     Column(Modifier.fillMaxWidth()) {
-        SleepTimerHeader(
+        MenuPageHeader(
             title = stringResource(R.string.sleep_timer_custom),
             subtitle = stringResource(R.string.pause_after_a_while),
             onBack = onBack,
@@ -814,6 +1140,7 @@ private fun StepButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
+    val color = iosMenuColors().label
     IconButton(
         onClick = onClick,
         enabled = enabled,
@@ -822,7 +1149,7 @@ private fun StepButton(
         Text(
             text = label,
             style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (enabled) 0.85f else 0.25f),
+            color = color.copy(alpha = if (enabled) 0.85f else 0.25f),
         )
     }
 }
@@ -863,7 +1190,7 @@ private fun PlaybackSpeedPage(palette: ArtworkPalette, onBack: () -> Unit) {
     val normal = speed == 1f && tempo == 1f
 
     Column(Modifier.fillMaxWidth()) {
-        SleepTimerHeader(
+        MenuPageHeader(
             title = stringResource(R.string.playback_speed_tempo),
             subtitle = stringResource(R.string.playback_speed_tempo_hint),
             onBack = onBack,
@@ -902,7 +1229,7 @@ private fun SpeedFactorSlider(
     onValueChange: (Float) -> Unit,
 ) {
     val colors = iosMenuColors()
-    val foreground = MaterialTheme.colorScheme.onBackground
+    val foreground = colors.label
     Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
         Row(
             modifier = Modifier

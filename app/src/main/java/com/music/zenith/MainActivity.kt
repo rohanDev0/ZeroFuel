@@ -22,6 +22,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.AnimatedVisibility
@@ -408,6 +409,17 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Edge to edge everywhere, with a transparent navigation bar that has
+        // no system contrast scrim on Android 10+. The player's artwork then
+        // runs all the way behind the navigation buttons; its foreground column
+        // already pads for the bar insets.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        @Suppress("DEPRECATION")
+        val transparent = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = transparent
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         // Before the composition, so a cold launch from a widget's artwork has
         // the request already standing by the time ZeroFuelApp first reads it.
         PlayerDeepLink.consume(intent)
@@ -5244,6 +5256,7 @@ private fun ZeroFuelApp(
                     null
                 },
                 spatialAudioOn = spatialAudioOn,
+                playerOverflow = fromPlayer,
             )
         }
         // ---- Now Playing ----
@@ -5334,6 +5347,7 @@ private fun ZeroFuelApp(
                         anchor = songMenuAnchor,
                         onDismiss = { songActions = null },
                         backdrop = if (playerLiveCanvas) livePlayerBackdrop else playerBackdrop,
+                        forceDark = true,
                     ) { song ->
                         songMenuBody(song)
                     }
@@ -5473,6 +5487,7 @@ private fun ZeroFuelApp(
                 onDismiss = { songActions = null },
                 backdrop = pageBackdrop,
                 hazeState = hazeState,
+                forceDark = menuFromPlayer,
             ) { song ->
                 songMenuBody(song)
             }
